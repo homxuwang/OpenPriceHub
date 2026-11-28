@@ -240,6 +240,8 @@ export interface UnitCostEstimate {
 
 export interface Tool {
   live?: boolean;
+  officialChannel?: boolean;
+  channelCount?: number;
   priceDisplay?: string;
   pricingModels?: PricingModelType[];
   searchTerms?: string[];

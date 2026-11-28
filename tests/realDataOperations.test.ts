@@ -148,3 +148,62 @@ it('unified API repository calls browser fetch with the correct global context',
  globalThis.fetch=(function(this:unknown){expect(this).toBe(globalThis);return Promise.resolve(new Response(JSON.stringify({success:true,data:{products:[],plans:[]}})));}) as typeof fetch;
  try{expect((await new UnifiedApiRepository().load()).products).toEqual([]);}finally{globalThis.fetch=original;}
 });
+it('matches logout cookie Secure flag to request protocol and guards duplicate/missing admin mutations',async()=>{
+ const httpLogout=await handleAccounts(new Request('http://127.0.0.1:8787/api/accounts/logout',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}),db.env,{});
+ expect(httpLogout.headers.get('Set-Cookie')).not.toContain('Secure');
+ const httpsLogout=await handleAccounts(request('accounts/logout','POST',{}),db.env,{});
+ expect(httpsLogout.headers.get('Set-Cookie')).toContain('Secure');
+
+ expect((await account('admin/users','POST',{email:'  Dup@Example.com  ',password:'test-password-12345',role:'reviewer'},undefined,db.env.ADMIN_KEY)).status).toBe(200);
+ expect((await account('admin/users','POST',{email:'dup@example.com',password:'test-password-12345',role:'reviewer'},undefined,db.env.ADMIN_KEY)).status).toBe(409);
+
+ const uid=db.sql("SELECT id FROM users WHERE email='dup@example.com'")[0].id;
+ const beforeAudits=db.sql('SELECT count(*) AS n FROM operations_audit')[0].n;
+ expect((await account('admin/assign','POST',{userId:uid,submissionId:'missing-submission-id'},undefined,db.env.ADMIN_KEY)).status).toBe(404);
+ expect(db.sql('SELECT count(*) AS n FROM operations_audit')[0].n).toBe(beforeAudits);
+
+ expect((await account('password','POST',{currentPassword:'test-password-12345',newPassword:'changed-test-password-456'},undefined,db.env.ADMIN_KEY)).status).toBe(400);
+});
+it('supports source enable/disable toggle with audit logs and exposes operations overview metadata',async()=>{
+ await submit();await publish();
+ db.sql("INSERT INTO source_monitors(id,url,adapter,interval_hours,enabled) VALUES('src-1','https://official.example.com/pricing','page-watch',24,1)");
+ expect((await handleOperations(request('operations/admin/disable-source','POST',{id:'missing'},undefined,db.env.ADMIN_KEY),db.env,{})).status).toBe(404);
+ expect((await handleOperations(request('operations/admin/disable-source','POST',{id:'src-1'},undefined,db.env.ADMIN_KEY),db.env,{})).status).toBe(200);
+ expect(db.sql("SELECT enabled FROM source_monitors WHERE id='src-1'")[0].enabled).toBe(0);
+ expect((await handleOperations(request('operations/admin/toggle-source','POST',{id:'src-1',enabled:true},undefined,db.env.ADMIN_KEY),db.env,{})).status).toBe(200);
+ expect(db.sql("SELECT enabled FROM source_monitors WHERE id='src-1'")[0].enabled).toBe(1);
+ const overview=await handleOperations(request('operations/admin','GET',undefined,undefined,db.env.ADMIN_KEY),db.env,{});
+ const body=await overview.json() as any;
+ expect(overview.status).toBe(200);
+ expect(body.data.auditLogs.some((a:any)=>a.action==='enable-source'&&a.target==='src-1')).toBe(true);
+ expect(body.data.linkTargets.listings).toHaveLength(1);
+ expect(body.data.linkTargets.submissions).toHaveLength(1);
+});
+it('generates dynamic robots.txt and sitemap.xml from published catalog products and alternatives',async()=>{
+ const {buildRobotsTxt,buildSitemapXml}=await import('../src/worker/index');
+ const robots=buildRobotsTxt('https://openpricehub.example.com/');
+ expect(robots).toContain('Disallow: /en/admin');
+ expect(robots).toContain('Disallow: /zh/account');
+ expect(robots).toContain('Disallow: /en/discovery-lab');
+ expect(robots).toContain('Sitemap: https://openpricehub.example.com/sitemap.xml');
+ const unified=await loadUnified(db.env);
+ const xml=buildSitemapXml('https://openpricehub.example.com',unified);
+ expect(xml).toContain('https://openpricehub.example.com/zh/tools/midjourney');
+ expect(xml).toContain('https://openpricehub.example.com/en/alternatives/midjourney');
+ expect(xml).toContain('/zh/compare/midjourney-vs-');
+ expect(xml).toContain('https://openpricehub.example.com/zh/about');
+ expect(xml).toContain('https://openpricehub.example.com/en/guides');
+});
+it('unifies compare slugs from ?products, ?tools, :pair, and CompareContext and supports officialChannel filtering',async()=>{
+ const {parseCompareSlugs,unifiedTools}=await import('../src/shared/unifiedCatalog');
+ expect(parseCompareSlugs(['a'],new URLSearchParams('tools=midjourney,runway'))).toEqual(['midjourney','runway']);
+ expect(parseCompareSlugs(['a'],new URLSearchParams('products=suno,midjourney'))).toEqual(['suno','midjourney']);
+ expect(parseCompareSlugs(['a'],new URLSearchParams(),'midjourney-vs-flux-schnell')).toEqual(['midjourney','flux-schnell']);
+ expect(parseCompareSlugs(['a','b'],new URLSearchParams())).toEqual(['a','b']);
+
+ const unified=await loadUnified(db.env);
+ const tools=unifiedTools(unified);
+ expect(tools.some(t=>t.officialChannel)).toBe(true);
+ expect(tools.every(t=>t.priceDisplay==='—')).toBe(true);
+ expect(tools.some(t=>t.lastUpdated.length>0)).toBe(true);
+});

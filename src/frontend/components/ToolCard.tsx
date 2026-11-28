@@ -84,19 +84,28 @@ export function ToolCard({ tool, preview = false }: { tool: Tool; preview?: bool
       )}
 
       {/* 适合人群 */}
-      <div className="mt-4 text-xs text-ink-2">
-        <span className="text-ink-2/70">{t('common.suitableFor')}: </span>
-        {tool.audiences.map((a) => t(`audiences.${a}`)).join(' / ')}
-      </div>
+      {tool.audiences.length > 0 && (
+        <div className="mt-4 text-xs text-ink-2">
+          <span className="text-ink-2/70">{t('common.suitableFor')}: </span>
+          {tool.audiences.map((a) => t(`audiences.${a}`)).join(' / ')}
+        </div>
+      )}
 
       {/* 标签 */}
-      <div className="mt-2 flex flex-wrap gap-1.5">
-        {tool.tags.slice(0, 3).map((tag) => (
-          <span key={tag} className="rounded-md bg-surface-2 px-2 py-0.5 text-xs text-ink-2">
-            {t(`tags.${tag}`)}
-          </span>
-        ))}
-      </div>
+      {(tool.tags.length > 0 || (tool.channelCount && tool.channelCount > 1)) && (
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {tool.channelCount && tool.channelCount > 1 && (
+            <span className="rounded-md bg-primary-50 px-2 py-0.5 text-xs font-medium text-primary-700">
+              {locale === 'zh' ? `${tool.channelCount} 个渠道` : `${tool.channelCount} channels`}
+            </span>
+          )}
+          {tool.tags.slice(0, 3).map((tag) => (
+            <span key={tag} className="rounded-md bg-surface-2 px-2 py-0.5 text-xs text-ink-2">
+              {t(`tags.${tag}`)}
+            </span>
+          ))}
+        </div>
+      )}
 
       {/* 底部: 可信度 + 更新时间 + 详情 */}
       {!preview && <div className="mt-4 flex items-center justify-between border-t border-line-2 pt-3">

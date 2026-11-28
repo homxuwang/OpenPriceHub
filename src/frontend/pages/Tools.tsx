@@ -25,9 +25,22 @@ const FILTER_CONFIG: { group: string; field: keyof ToolFilters; options: string[
   { group: 'capability', field: 'capabilities', options: ['t2i', 'i2i', 't2v', 'i2v', 'text', 'vision', 'coding', 'commercial', 'highQuality'], tkey: 'tags' },
 ];
 
+const LIVE_FILTER_CONFIG: { group: string; field: keyof ToolFilters; options: string[]; tkey: string }[] = [
+  { group: 'pricing', field: 'pricing', options: ['free', 'subscription', 'credit', 'usage'], tkey: 'pricing' },
+];
+
 // —— 筛选面板(桌面侧栏 / 移动抽屉共用) ——
-function FilterPanel({ filters, setFilters }: { filters: ToolFilters; setFilters: (f: ToolFilters) => void }) {
+function FilterPanel({
+  filters,
+  setFilters,
+  simulated,
+}: {
+  filters: ToolFilters;
+  setFilters: (f: ToolFilters) => void;
+  simulated: boolean;
+}) {
   const t = useT();
+  const groups = simulated ? FILTER_CONFIG : LIVE_FILTER_CONFIG;
   const toggle = (field: keyof ToolFilters, val: string) => {
     const arr = (filters[field] as string[] | undefined) ?? [];
     const next = arr.includes(val) ? arr.filter((v) => v !== val) : [...arr, val];
@@ -35,7 +48,7 @@ function FilterPanel({ filters, setFilters }: { filters: ToolFilters; setFilters
   };
   return (
     <div className="space-y-6">
-      {FILTER_CONFIG.map((g) => (
+      {groups.map((g) => (
         <div key={g.group}>
           <div className="mb-2 text-xs font-semibold uppercase tracking-label text-ink-2">
             {t(`tools.filterGroups.${g.group}`)}
@@ -200,7 +213,8 @@ function Tools() {
   }, [allTools, filters, urlCat, officialOnly, urlQ, sort, currency,simulated]);
 
   // 计算激活筛选数(用于移动端按钮角标)
-  const activeCount = FILTER_CONFIG.reduce((n, g) => n + ((filters[g.field] as string[] | undefined)?.length ?? 0), 0);
+  const activeGroups = simulated ? FILTER_CONFIG : LIVE_FILTER_CONFIG;
+  const activeCount = activeGroups.reduce((n, g) => n + ((filters[g.field] as string[] | undefined)?.length ?? 0), 0);
 
   return (
     <div><CatalogStatus/>
@@ -255,7 +269,7 @@ function Tools() {
       <div className="flex gap-6">
         {/* 桌面侧栏筛选 */}
         <aside className="hidden w-56 flex-none lg:block">
-          <FilterPanel filters={filters} setFilters={setFilters} />
+          <FilterPanel filters={filters} setFilters={setFilters} simulated={simulated} />
         </aside>
 
         {/* 主区 */}
@@ -322,7 +336,7 @@ function Tools() {
                 <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
               </button>
             </div>
-            <FilterPanel filters={filters} setFilters={setFilters} />
+            <FilterPanel filters={filters} setFilters={setFilters} simulated={simulated} />
             <div className="mt-6 flex gap-3">
               <button onClick={() => setFilters({ audiences: [], pricing: [], commercial: [], regions: [], capabilities: [] })} className="btn-secondary flex-1">
                 {t('common.reset')}

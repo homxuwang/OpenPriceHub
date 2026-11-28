@@ -1,42 +1,18 @@
 import { beforeEach, afterEach, describe, it, expect, vi } from 'vitest';
-import { execFileSync } from 'node:child_process';
-import { mkdtempSync,rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { webcrypto } from 'node:crypto';
 import { validateWebsiteDraft,emptyWebsiteDraft,emptyWebsitePlan,emptyWebsiteComponent,type WebsiteDraft } from '../src/shared/websiteSubmission';
 import { handleWebsites } from '../src/worker/routes/websites';
 import type { Env } from '../src/shared/types';
+import { database } from './helpers/d1';
 vi.stubGlobal('crypto',webcrypto);
 function sample():WebsiteDraft {const plan=emptyWebsitePlan();return {...emptyWebsiteDraft(),name:'SIM developer',website:'https://sim.example.com',pricingUrl:'https://sim.example.com/pricing',plans:[{...plan,name:'SIM standard',amount:'99',billing:'package',pricingModels:['usage-based-package','credit-based'],currency:'CNY',creditAmount:'1200',creditPool:'SIM-pool',stackable:true,components:[{...emptyWebsiteComponent(),creditsPerUnit:'20',modelName:'SIM-image'}]}]};}
-let folder:string,file:string,env:Env;
-const python=`import sqlite3,json,sys
-c=sqlite3.connect(sys.argv[1]);c.row_factory=sqlite3.Row;c.execute('PRAGMA foreign_keys=ON')
-x=json.load(sys.stdin)
-try:
- c.execute('BEGIN')
- out=[]
- for s in x:
-  q=c.execute(s['sql'],s['values']); rows=[dict(r) for r in q.fetchall()] if q.description else []
-  out.append({'results':rows,'meta':{'changes':q.rowcount}})
- c.commit();print(json.dumps(out))
-except Exception as e:
- c.rollback();print(str(e),file=sys.stderr);sys.exit(1)
-`;
-function execute(sql:string,values:unknown[]=[]){return JSON.parse(execFileSync('python3',['-c',python,file],{input:JSON.stringify([{sql,values}]),encoding:'utf8',stdio:['pipe','pipe','pipe']}))[0];}
-class Statement {
- constructor(readonly sql:string,readonly values:unknown[]=[]){ }
- bind(...values:unknown[]){return new Statement(this.sql,values);}
- async all(){return execute(this.sql,this.values);}
- async first(){return execute(this.sql,this.values).results[0]||null;}
- async run(){return execute(this.sql,this.values);}
-}
+let db:ReturnType<typeof database>,env:Env;
+function execute(sql:string,values:unknown[]=[]){return {results:db.sql(sql,values)};}
 beforeEach(()=>{
- folder=mkdtempSync(join(tmpdir(),'oph-websites-'));file=join(folder,'test.sqlite');
- execFileSync('python3',['-c',`import sqlite3,pathlib,sys\nc=sqlite3.connect(sys.argv[1])\nfor p in sorted(pathlib.Path('migrations').glob('*.sql')):c.executescript(p.read_text())\nc.close()`,file]);
- env={ADMIN_KEY:'test-only-real-admin-key',DB:{prepare:(sql:string)=>new Statement(sql),batch:async(s:Statement[])=>JSON.parse(execFileSync('python3',['-c',python,file],{input:JSON.stringify(s),encoding:'utf8',stdio:['pipe','pipe','pipe']}))}} as unknown as Env;
+ db=database();
+ env={...db.env,ADMIN_KEY:'test-only-real-admin-key'} as unknown as Env;
 });
-afterEach(()=>{rmSync(folder,{recursive:true,force:true});});
+afterEach(()=>{db.close();});
 async function call(path:string,method='GET',data?:unknown,key?:string){const r=await handleWebsites(new Request('https://test.example.com/api/websites'+path,{method,headers:{'Content-Type':'application/json',...(key?{'X-Admin-Key':key}:{})},body:data===undefined?undefined:JSON.stringify(data)}),env,{});return {status:r.status,body:await r.json() as any};}
 async function submit(draft=sample(),id='test-submission-00000001'){return call('/submissions','POST',{requestId:id,draft,contactEmail:'private@example.com',consent:true});}
 async function review(action='publish',draft=sample(),version=1){return call('/admin/submissions/test-submission-00000001','PUT',{action,draft,version,confirmed:true,notes:'source checked'},env.ADMIN_KEY);}

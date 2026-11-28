@@ -1,18 +1,271 @@
-import type { WebsitePlan } from './websiteSubmission';
+import { emptyWebsitePlan, type WebsitePlan } from './websiteSubmission';
 import type { Tool } from './types';
-export interface UnifiedProduct {id:string;slug:string;name:string;category:'image'|'video'|'voice'|'music'|'llm-api';website:string;description:string;descriptionZh?:string;providerId:string|null;modelIds:string[]}
-export interface UnifiedPlan extends WebsitePlan {id:string;offerId:string;verifiedAt:string|null;stale:boolean;precision:'decimal-text'|'legacy-number';legacyConditions?:unknown}
-export interface UnifiedCatalog {revision:string;storage:'database';products:UnifiedProduct[];providers:{id:string;name:string}[];models:{id:string;name:string;productId:string|null}[];channels:{id:string;name:string;website:string;relationship:string}[];offers:{id:string;productId:string;channelId:string;modelId:string|null;planIds:string[]}[];plans:UnifiedPlan[];alternatives:{originalId:string;alternativeId:string;reason:string}[]}
-export interface UnifiedRepository {load(signal?:AbortSignal):Promise<UnifiedCatalog>}
-export class UnifiedApiRepository implements UnifiedRepository {
- constructor(private readonly fetcher:typeof fetch=(...args)=>globalThis.fetch(...args)){}
- async load(signal?:AbortSignal){const r=await this.fetcher('/api/unified/catalog',{signal,cache:'no-store'});if(!r.ok)throw Error(`Catalog HTTP ${r.status}`);const b=await r.json();if(!b.success||!b.data||!Array.isArray(b.data.products)||!Array.isArray(b.data.plans))throw Error('Invalid unified catalog');return b.data as UnifiedCatalog;}
+import type { Catalog } from './catalog/types';
+import { decimalNumber } from './creditPurchase';
+
+export interface UnifiedProduct {
+  id: string;
+  slug: string;
+  name: string;
+  category: 'image' | 'video' | 'voice' | 'music' | 'llm-api';
+  website: string;
+  description: string;
+  descriptionZh?: string;
+  providerId: string | null;
+  modelIds: string[];
 }
-export function unifiedTools(c:UnifiedCatalog):Tool[]{return c.products.map(p=>{
- const offerIds=c.offers.filter(o=>o.productId===p.id).map(o=>o.id),plans=c.plans.filter(x=>offerIds.includes(x.offerId)),current=plans.filter(x=>!x.stale),first=current[0];
- const label=first?(first.amount!==null?`${first.amount} ${first.currency} / ${first.billing}`:first.components.find(x=>x.rate!==null)?`${first.components.find(x=>x.rate!==null)!.rate} ${first.currency} / ${first.components.find(x=>x.rate!==null)!.unit}`:'—'):'—';
- const pricingModels=[...new Set(current.flatMap(p=>p.pricingModels.map(m=>m==='monthly'||m==='annual'?'subscription':m==='credit-based'?'credit':m==='free'?'free':'usage')))] as Tool['pricingModel'][];
- const channels=c.offers.filter(o=>o.productId===p.id).map(o=>c.channels.find(ch=>ch.id===o.channelId)?.name||'');
- const searchTerms=[...p.modelIds.map(id=>c.models.find(m=>m.id===id)?.name||''),...channels];
- return {pricingModels,searchTerms,id:p.id,slug:p.slug,name:p.name,toolCategory:p.category,tagline:p.descriptionZh||p.description,taglineEn:p.description,url:p.website,pricingModel:first?.pricingModels.includes('credit-based')?'credit':first?.billing==='monthly'||first?.billing==='annual'?'subscription':'usage',fromPrice:null,fromCurrency:first?.currency||'USD',priceDisplay:label,live:true,freePlan:current.some(x=>x.billing==='free'&&x.amount==='0'),commercialUse:'unclear',watermark:'unknown',regions:[],audiences:[],tags:[],bestFor:[],notIdealFor:[],confidence:current.length?'verified':plans.length?'outdated':'pending',lastUpdated:current.map(x=>x.verifiedAt||'').sort().at(-1)||'',plans:[],popularity:0};
- });}
+
+export interface UnifiedPlan extends WebsitePlan {
+  id: string;
+  offerId: string;
+  verifiedAt: string | null;
+  stale: boolean;
+  precision: 'decimal-text' | 'legacy-number';
+  legacyConditions?: unknown;
+}
+
+export interface UnifiedCatalog {
+  revision: string;
+  storage: 'database' | 'static-preview';
+  updatedAt?: string | null;
+  products: UnifiedProduct[];
+  providers: { id: string; name: string }[];
+  models: { id: string; name: string; productId: string | null }[];
+  channels: { id: string; name: string; website: string; relationship: string }[];
+  offers: { id: string; productId: string; channelId: string; modelId: string | null; planIds: string[] }[];
+  plans: UnifiedPlan[];
+  alternatives: { originalId: string; alternativeId: string; reason: string }[];
+}
+
+const STATIC_UNIT_MAP: Record<string, string> = {
+  image: 'per_image',
+  second: 'per_second',
+  video: 'per_video',
+  characters: 'per_character',
+  minute: 'per_minute',
+  song: 'per_song',
+  generation: 'per_generation',
+  credit: 'per_credit',
+};
+
+export function unifiedFromCatalog(c: Catalog): UnifiedCatalog {
+  const result: UnifiedCatalog = {
+    revision: `static-${c.updatedAt || 'snapshot'}`,
+    storage: 'static-preview',
+    updatedAt: c.updatedAt || null,
+    products: [],
+    providers: [],
+    models: [],
+    channels: [],
+    offers: [],
+    plans: [],
+    alternatives: c.alternatives
+      .filter((a) => a.status === 'verified')
+      .map((a) => ({
+        originalId: 'catalog:' + a.original,
+        alternativeId: 'catalog:' + a.alternative,
+        reason: a.reason,
+      })),
+  };
+
+  for (const p of c.products) {
+    const id = 'catalog:' + p.id;
+    const channelId = 'official:' + p.id;
+    const offerId = 'catalog-offer:' + p.id;
+    if (!result.providers.some((x) => x.id === p.provider)) {
+      result.providers.push({ id: p.provider, name: p.provider });
+    }
+    const modelIds = p.models.map((name, i) => {
+      const mid = `catalog-model:${p.id}-model-${i}`;
+      result.models.push({ id: mid, name, productId: id });
+      return mid;
+    });
+    result.products.push({
+      id,
+      slug: p.slug,
+      name: p.name,
+      category: p.category,
+      website: p.website,
+      description: p.summary,
+      descriptionZh: p.summaryZh,
+      providerId: p.provider,
+      modelIds,
+    });
+    result.channels.push({ id: channelId, name: p.provider, website: p.website, relationship: 'official' });
+
+    const planIds: string[] = [];
+    for (const plan of p.plans) {
+      const planId = 'catalog-plan:' + plan.id;
+      planIds.push(planId);
+      result.plans.push({
+        ...emptyWebsitePlan(),
+        id: planId,
+        offerId,
+        name: plan.name,
+        currency: plan.currency,
+        amount: plan.amount === null ? null : String(plan.amount),
+        billing: plan.billing === 'pay-as-you-go' ? 'usage' : plan.billing === 'package' ? 'package' : plan.billing,
+        pricingModels: plan.pricingModels,
+        sourceUrl: c.sources.find((s) => plan.sourceIds.includes(s.id))?.url || p.website,
+        freeAllowance: plan.freeAllowance,
+        restrictions: plan.limits.join('\n'),
+        verifiedAt: plan.verifiedAt,
+        stale: plan.status !== 'verified',
+        precision: 'legacy-number',
+        legacyConditions: plan,
+        components: plan.components.map((x) => ({
+          unit: STATIC_UNIT_MAP[x.unit] || x.unit,
+          rate: x.rate === null ? null : decimalNumber(x.rate).div(decimalNumber(x.unitSize)).text(),
+          included: x.included === null ? null : String(x.included),
+          overage: null,
+          creditsPerUnit: x.creditsPerUnit === null ? null : String(x.creditsPerUnit),
+          modelName: x.model,
+          resolution: x.resolution,
+          quality: x.quality,
+          durationSeconds: x.durations.length === 1 ? String(x.durations[0]) : null,
+        })),
+      });
+    }
+    result.offers.push({ id: offerId, productId: id, channelId, modelId: null, planIds });
+  }
+
+  return result;
+}
+
+export interface UnifiedRepository {
+  load(signal?: AbortSignal): Promise<UnifiedCatalog>;
+}
+
+export class UnifiedApiRepository implements UnifiedRepository {
+  constructor(private readonly fetcher: typeof fetch = (...args) => globalThis.fetch(...args)) {}
+
+  async load(signal?: AbortSignal): Promise<UnifiedCatalog> {
+    const r = await this.fetcher('/api/unified/catalog', { signal, cache: 'no-store' });
+    if (!r.ok) throw Error(`Catalog HTTP ${r.status}`);
+    const b = await r.json();
+    if (!b.success || !b.data || !Array.isArray(b.data.products) || !Array.isArray(b.data.plans)) {
+      throw Error('Invalid unified catalog');
+    }
+    return b.data as UnifiedCatalog;
+  }
+}
+
+export function parseCompareSlugs(
+  compareSlugs: string[],
+  searchParams: Pick<URLSearchParams, 'get'>,
+  pairParam?: string,
+): string[] {
+  const fromPair = pairParam
+    ? pairParam
+        .split('-vs-')
+        .map((s) => s.trim())
+        .filter(Boolean)
+    : [];
+  const fromProducts = (searchParams.get('products') || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const fromTools = (searchParams.get('tools') || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  // Explicit URL selection takes precedence over ambient compare bar when a pair or query param is supplied.
+  const explicit = [...fromPair, ...fromProducts, ...fromTools];
+  const combined = explicit.length > 0 ? explicit : compareSlugs;
+  return [...new Set(combined)];
+}
+
+export function unifiedTools(c: UnifiedCatalog): Tool[] {
+  const channelById = new Map(c.channels.map((ch) => [ch.id, ch]));
+  const modelById = new Map(c.models.map((m) => [m.id, m]));
+
+  return c.products.map((p) => {
+    const productOffers = c.offers.filter((o) => o.productId === p.id);
+    const offerIds = new Set(productOffers.map((o) => o.id));
+    const plans = c.plans.filter((x) => offerIds.has(x.offerId));
+    const current = plans.filter((x) => !x.stale);
+    const first = current[0];
+    const firstRateComponent = first?.components.find((x) => x.rate !== null);
+
+    const label = first
+      ? first.amount !== null
+        ? `${first.amount} ${first.currency} / ${first.billing}`
+        : firstRateComponent
+          ? `${firstRateComponent.rate} ${first.currency} / ${firstRateComponent.unit}`
+          : '—'
+      : '—';
+
+    const modelSource = current.length ? current : plans;
+    const pricingModels = [
+      ...new Set(
+        modelSource.flatMap((plan) =>
+          plan.pricingModels.map((m) =>
+            m === 'monthly' || m === 'annual'
+              ? 'subscription'
+              : m === 'credit-based'
+                ? 'credit'
+                : m === 'free'
+                  ? 'free'
+                  : 'usage',
+          ),
+        ),
+      ),
+    ] as Tool['pricingModel'][];
+
+    const channels = productOffers.map((o) => channelById.get(o.channelId)?.name || '').filter(Boolean);
+    const officialChannel = productOffers.some((o) => channelById.get(o.channelId)?.relationship === 'official');
+    const channelCount = new Set(productOffers.map((o) => o.channelId)).size;
+    const searchTerms = [
+      ...p.modelIds.map((id) => modelById.get(id)?.name || '').filter(Boolean),
+      ...channels,
+    ];
+
+    const dateSource = current.length ? current : plans;
+    const lastUpdated =
+      dateSource
+        .map((x) => x.verifiedAt || '')
+        .filter(Boolean)
+        .sort()
+        .at(-1) || '';
+
+    const primaryPlan = first || plans[0];
+
+    return {
+      pricingModels,
+      searchTerms,
+      officialChannel,
+      channelCount,
+      id: p.id,
+      slug: p.slug,
+      name: p.name,
+      toolCategory: p.category,
+      tagline: p.descriptionZh || p.description,
+      taglineEn: p.description,
+      url: p.website,
+      pricingModel: primaryPlan?.pricingModels.includes('credit-based')
+        ? 'credit'
+        : primaryPlan?.billing === 'monthly' || primaryPlan?.billing === 'annual'
+          ? 'subscription'
+          : primaryPlan?.billing === 'free'
+            ? 'free'
+            : 'usage',
+      fromPrice: null,
+      fromCurrency: first?.currency || primaryPlan?.currency || 'USD',
+      priceDisplay: label,
+      live: true,
+      freePlan: current.some((x) => x.billing === 'free' && x.amount === '0'),
+      commercialUse: 'unclear',
+      watermark: 'unknown',
+      regions: [],
+      audiences: [],
+      tags: [],
+      bestFor: [],
+      notIdealFor: [],
+      confidence: current.length ? 'verified' : plans.length ? 'outdated' : 'pending',
+      lastUpdated,
+      plans: [],
+      popularity: 0,
+    };
+  });
+}

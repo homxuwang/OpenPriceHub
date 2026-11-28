@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import path from 'path';
 
 export default defineConfig({
+  base: process.env.VITE_BASE_PATH || '/',
   plugins: [react()],
   // Deployment builds read no local .env files; only explicitly supplied public settings.
   envDir: process.env.OPH_BUILD_ENV_DIR || process.cwd(),

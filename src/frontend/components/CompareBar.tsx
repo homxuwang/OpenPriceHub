@@ -59,7 +59,7 @@ export function CompareBar() {
               <button onClick={clear} className="hidden text-xs text-ink-2 hover:text-ink sm:block">
                 {t('common.clear')}
               </button>
-              <Link to={lp(`/compare?tools=${slugs.join(',')}`)} className="btn-primary flex-none !py-2">
+              <Link to={lp(`/compare?products=${slugs.join(',')}`)} className="btn-primary flex-none !py-2">
                 {t('bottomNav.compare')} →
               </Link>
             </div>
