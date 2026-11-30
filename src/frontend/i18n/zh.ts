@@ -17,6 +17,7 @@ export const zh = {
     alternatives: '低价平替目录',
     account: '开发者账户',
     guides: '指南',
+    feedback: '意见反馈',
     submit: '提交价格',
   },
   bottomNav: {

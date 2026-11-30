@@ -1,8 +1,8 @@
 import type { Env } from '../../shared/types';
 import { administrator, readJson, audit } from '../services/auth';
 import { readFx, syncFx, checkSources } from '../services/operations';
-import { publicHttps } from '../../shared/websiteSubmission';
-import { WELL_KNOWN_PRICING_PATH } from '../../shared/pricingManifest';
+import { emptyWebsiteDraft, publicHttps, validateWebsiteDraft, type WebsiteDraft } from '../../shared/websiteSubmission';
+import { computeCandidateDiff, WELL_KNOWN_PRICING_PATH } from '../../shared/pricingManifest';
 import { successResponse, errorResponse } from '../utils/response';
 
 export async function handleOperations(
@@ -267,6 +267,69 @@ export async function handleOperations(
       if (!change.meta.changes) return errorResponse('Source not found', 404, headers);
       await audit(env, actor.id, x.enabled ? 'enable-source' : 'disable-source', String(x.id));
       return successResponse({ enabled: x.enabled }, undefined, headers);
+    }
+
+    if (path === '/api/operations/admin/candidate/submit' && request.method === 'POST') {
+      const x = await readJson(request);
+      const sourceId = String(x.sourceId || '').trim();
+      const submissionId = String(x.submissionId || '').trim();
+      if (!sourceId || !submissionId || !x.draft) {
+        return errorResponse('sourceId, submissionId, and draft are required', 400, headers);
+      }
+      const source = await env.DB.prepare('SELECT id FROM source_monitors WHERE id=?').bind(sourceId).first();
+      if (!source) return errorResponse('Source monitor not found', 404, headers);
+
+      const sub = await env.DB.prepare('SELECT id, version, draft_json FROM website_submissions WHERE id=?')
+        .bind(submissionId)
+        .first<{ id: string; version: number; draft_json: string }>();
+      if (!sub) return errorResponse('Target submission not found', 404, headers);
+
+      let validatedDraft: WebsiteDraft;
+      try {
+        validatedDraft = validateWebsiteDraft(x.draft);
+      } catch (err) {
+        return errorResponse(err instanceof Error ? err.message : 'Invalid candidate draft', 400, headers);
+      }
+
+      let currentDraft: WebsiteDraft = emptyWebsiteDraft();
+      try {
+        currentDraft = JSON.parse(sub.draft_json) as WebsiteDraft;
+      } catch {
+        currentDraft = emptyWebsiteDraft();
+      }
+
+      const diff = computeCandidateDiff(currentDraft, validatedDraft);
+      if (diff.changes.length === 0) {
+        return successResponse({ inserted: false, reason: 'no_changes' }, undefined, headers);
+      }
+
+      const candidateId = crypto.randomUUID();
+      const now = new Date().toISOString();
+      const res = await env.DB.prepare(
+        `INSERT OR IGNORE INTO source_candidates (id, source_id, submission_id, base_version, payload_json, diff_summary_json, risk_flags_json, status, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?)`,
+      )
+        .bind(
+          candidateId,
+          sourceId,
+          submissionId,
+          sub.version,
+          JSON.stringify(validatedDraft),
+          JSON.stringify(diff),
+          JSON.stringify(diff.riskFlags),
+          now,
+        )
+        .run();
+
+      const inserted = Number(res.meta.changes || 0) > 0;
+      if (inserted) {
+        await audit(env, actor.id, 'submit-sync-candidate', candidateId);
+      }
+      return successResponse(
+        { inserted, candidateId: inserted ? candidateId : null, riskFlags: diff.riskFlags },
+        undefined,
+        headers,
+      );
     }
 
     return errorResponse('Not found', 404, headers);

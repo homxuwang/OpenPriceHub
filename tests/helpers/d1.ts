@@ -28,7 +28,7 @@ function getNodeSqlite(): SqliteModule | null {
   return cachedNodeSqlite;
 }
 
-const OPTIONAL_SEEDS = new Set(['0009_official_vendor_seed.sql', '0010_expanded_official_vendors_seed.sql']);
+const OPTIONAL_SEEDS = new Set(['0009_official_vendor_seed.sql', '0010_expanded_official_vendors_seed.sql', '0012_official_monitor_seed.sql']);
 
 const migrationFiles = (() => {
   const dir = join(process.cwd(), 'migrations');

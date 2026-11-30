@@ -1,0 +1,38 @@
+name: Daily Official Price Sync
+
+on:
+  schedule:
+    # Runs once daily at 01:30 UTC (09:30 Beijing Time)
+    - cron: '30 1 * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Dry run (compare prices without submitting review candidates)'
+        type: boolean
+        default: false
+      site_url:
+        description: 'OpenPriceHub Worker URL'
+        type: string
+        default: 'https://openpricehub.dogepowerful.workers.dev'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: daily-official-price-sync
+  cancel-in-progress: false
+
+jobs:
+  sync-official-prices:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run daily official pricing sync & monitor checks
+        env:
+          SITE_URL: ${{ inputs.site_url || 'https://openpricehub.dogepowerful.workers.dev' }}
+          ADMIN_KEY: ${{ secrets.CF_ADMIN_KEY }}
+          DRY_RUN: ${{ inputs.dry_run || false }}
+        run: node scripts/daily-official-price-sync.mjs

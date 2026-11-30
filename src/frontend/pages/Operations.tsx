@@ -99,6 +99,19 @@ interface AdminUserRow {
   created_at: string;
 }
 
+interface AdminFeedbackRow {
+  id: string;
+  type: string;
+  title: string;
+  message: string;
+  reference_url: string;
+  contact_email: string;
+  status: string;
+  admin_notes: string;
+  email_status: string;
+  created_at: string;
+}
+
 export default function Operations() {
   const zh = useLocale() === 'zh';
   const lp = useLocalePath();
@@ -109,6 +122,7 @@ export default function Operations() {
   const [busy, setBusy] = useState(false);
   const [data, setData] = useState<OperationsAdminData | null>(null);
   const [users, setUsers] = useState<AdminUserRow[]>([]);
+  const [feedbackList, setFeedbackList] = useState<AdminFeedbackRow[]>([]);
 
   // Source monitoring form state.
   const [url, setUrl] = useState('');
@@ -141,12 +155,14 @@ export default function Operations() {
   const call = (p: string, m = 'GET', b?: unknown) => accountApi(p, m, b, key || undefined);
 
   const load = async () => {
-    const [ops, accountList] = await Promise.all([
+    const [ops, accountList, fb] = await Promise.all([
       call('operations/admin') as Promise<OperationsAdminData>,
       call('accounts/admin/users') as Promise<{ users: AdminUserRow[] }>,
+      (call('feedback/admin') as Promise<{ feedback: AdminFeedbackRow[] }>).catch(() => ({ feedback: [] })),
     ]);
     setData(ops);
     setUsers(accountList.users);
+    setFeedbackList(fb.feedback || []);
   };
 
   const act = async (fn: () => Promise<void>) => {
@@ -718,6 +734,63 @@ export default function Operations() {
             >
               {t('分配提交所有者', 'Assign submission owner')}
             </button>
+          </section>
+
+          <section className="card p-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-display text-lg font-semibold text-ink">
+                {t('用户反馈收件箱', 'User feedback inbox')} ({feedbackList.length})
+              </h2>
+              <Link to={lp('/feedback')} className="text-xs font-medium text-primary hover:underline">
+                {t('查看公开反馈页', 'Open public feedback form')} ↗
+              </Link>
+            </div>
+            {feedbackList.length === 0 ? (
+              <p className="text-sm text-ink-2">{t('暂无用户反馈。', 'No user feedback yet.')}</p>
+            ) : (
+              <div className="space-y-2.5">
+                {feedbackList.map((fb) => (
+                  <div key={fb.id} className="rounded-lg border border-line p-3.5 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="rounded bg-surface-2 px-2 py-0.5 text-xs font-medium text-ink-2">{fb.type}</span>
+                        <span className="font-semibold text-sm text-ink">{fb.title}</span>
+                        <span className="rounded bg-primary-50 px-2 py-0.5 text-xs text-primary-700">{fb.status}</span>
+                        <span className="text-xs text-ink-2">email: {fb.email_status}</span>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {(['reviewed', 'resolved', 'closed'] as const).map((nextStatus) => (
+                          <button
+                            key={nextStatus}
+                            type="button"
+                            disabled={busy || fb.status === nextStatus}
+                            onClick={() =>
+                              void act(async () => {
+                                await call(`feedback/admin/${fb.id}`, 'PUT', { status: nextStatus });
+                                await load();
+                              })
+                            }
+                            className="rounded border border-line px-2 py-1 text-xs text-ink-2 hover:border-primary hover:text-primary disabled:opacity-40"
+                          >
+                            {nextStatus}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <p className="text-sm text-ink-2 whitespace-pre-wrap">{fb.message}</p>
+                    <div className="flex flex-wrap gap-3 text-xs text-ink-2">
+                      {fb.reference_url && (
+                        <a href={fb.reference_url} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">
+                          {fb.reference_url} ↗
+                        </a>
+                      )}
+                      {fb.contact_email && <span>{t('联系邮箱', 'Contact')}: {fb.contact_email}</span>}
+                      <span>{fb.created_at}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </section>
 
           <details className="card p-5">

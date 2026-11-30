@@ -9,6 +9,7 @@ import { handlePrices } from './routes/prices';
 import { handleSubmit } from './routes/submit';
 import { handleAdmin } from './routes/admin';
 import { handleCatalog } from './routes/catalog';
+import { handleFeedback } from './routes/feedback';
 import type { Env } from '../shared/types';
 import type { UnifiedCatalog } from '../shared/unifiedCatalog';
 
@@ -20,6 +21,7 @@ const CORE_SITEMAP_SUFFIXES = [
   '/calculator',
   '/guides',
   '/about',
+  '/feedback',
   '/submit',
   '/submit/website',
 ];
@@ -126,6 +128,9 @@ async function handleAPI(request: Request, env: Env) {
     if (url.pathname.startsWith('/api/unified/')) return await handleUnified(request, env, headers);
     if (url.pathname === '/api/websites' || url.pathname.startsWith('/api/websites/')) {
       return await handleWebsites(request, env, headers);
+    }
+    if (url.pathname === '/api/feedback' || url.pathname.startsWith('/api/feedback/')) {
+      return await handleFeedback(request, env, headers);
     }
     if (url.pathname.startsWith('/api/catalog')) return await handleCatalog(request, env, headers);
     if (url.pathname.startsWith('/api/platforms')) return await handlePlatforms(request, env, headers);

@@ -5,7 +5,8 @@ export type NotificationEventType =
   | 'submission_approved'
   | 'submission_changes_requested'
   | 'submission_rejected'
-  | 'domain_expiring_soon';
+  | 'domain_expiring_soon'
+  | 'user_feedback';
 
 export interface NotificationInput {
   to: string;

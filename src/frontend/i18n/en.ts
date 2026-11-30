@@ -17,6 +17,7 @@ export const en = {
     alternatives: 'Alternatives Directory',
     account: 'Developer Account',
     guides: 'Guides',
+    feedback: 'Feedback',
     submit: 'Submit Price',
   },
   bottomNav: {

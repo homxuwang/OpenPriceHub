@@ -14,6 +14,7 @@ interface LayoutProps {
 const navItems: { path: string; key: string }[] = [
   { path: '/', key: 'nav.home' },
   { path: '/guides', key: 'nav.guides' },
+  { path: '/feedback', key: 'nav.feedback' },
 ];
 
 const toolNavItems: { path: string; key: string }[] = [
@@ -209,6 +210,7 @@ function Layout({ children }: LayoutProps) {
               <li><Link to={lp('/about')} className="text-ink-2 hover:text-primary">{t('footer.about')}</Link></li>
               <li><Link to={lp('/websites')} className="text-ink-2 hover:text-primary">{t('nav.channelPrices')}</Link></li>
               <li><Link to={lp('/submit')} className="text-ink-2 hover:text-primary">{t('footer.submit')}</Link></li>
+              <li><Link to={lp('/feedback')} className="text-ink-2 hover:text-primary">{t('nav.feedback')}</Link></li>
               <li><Link to={lp('/account')} className="text-ink-2 hover:text-primary">{t('nav.account')}</Link></li>
               <li>
                 <a href="https://github.com/homxuwang/OpenPriceHub" target="_blank" rel="noopener noreferrer" className="text-ink-2 hover:text-primary">

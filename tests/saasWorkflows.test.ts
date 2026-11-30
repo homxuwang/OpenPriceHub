@@ -354,8 +354,110 @@ describe('Cloudflare Free Tier SaaS submission & official fetching workflows', (
       expect(tools.find((t) => t.slug === 'channel-minimax-hailuo')?.priceDisplay).toBe('0.08 USD / sec');
       expect(tools.find((t) => t.slug === 'channel-luma-ai')?.priceDisplay).toBe('30 USD / monthly');
       expect(tools.find((t) => t.slug === 'channel-udio')?.priceDisplay).toBe('10 USD / monthly');
+
+      const monitors = seededDb.sql('SELECT id, vendor_slug, enabled FROM source_monitors');
+      expect(monitors.length).toBe(18);
+      expect(monitors.every((m: any) => m.enabled === 1)).toBe(true);
+
+      // Submit a price change candidate via the daily sync endpoint and verify diff + pending queue.
+      const subRow = seededDb.sql("SELECT draft_json FROM website_submissions WHERE id='sub-official-openai'")[0];
+      const updatedDraft = JSON.parse(subRow.draft_json);
+      updatedDraft.plans[0].components[0].rate = '2.0';
+      const candRes = await handleOperations(
+        req(
+          'operations/admin/candidate/submit',
+          'POST',
+          {
+            sourceId: 'mon-official-openai',
+            submissionId: 'sub-official-openai',
+            draft: updatedDraft,
+          },
+          seededDb.env.ADMIN_KEY,
+        ),
+        seededDb.env,
+        {},
+      );
+      expect(candRes.status).toBe(200);
+      const candBody = (await candRes.json()) as any;
+      expect(candBody.data.inserted).toBe(true);
+      expect(candBody.data.candidateId).toBeTruthy();
+
+      // Submitting unchanged draft returns inserted=false.
+      const sameRes = await handleOperations(
+        req(
+          'operations/admin/candidate/submit',
+          'POST',
+          {
+            sourceId: 'mon-official-openai',
+            submissionId: 'sub-official-openai',
+            draft: JSON.parse(subRow.draft_json),
+          },
+          seededDb.env.ADMIN_KEY,
+        ),
+        seededDb.env,
+        {},
+      );
+      expect(((await sameRes.json()) as any).data.inserted).toBe(false);
     } finally {
       seededDb.close();
     }
+  });
+
+  it('stores user feedback, sends email notification when Resend is configured, and lets admins triage it', async () => {
+    const { handleFeedback } = await import('../src/worker/routes/feedback');
+    const sent: any[] = [];
+    const resendFetcher = vi.fn(async (_u: RequestInfo | URL, init?: RequestInit) => {
+      sent.push(JSON.parse(String(init?.body || '{}')));
+      return new Response(JSON.stringify({ id: 'fb-email-1' }), { status: 200 });
+    }) as unknown as typeof fetch;
+
+    const envWithEmail = {
+      ...db.env,
+      RESEND_API_KEY: 're_test_feedback_key_123456',
+      NOTIFY_FROM_EMAIL: 'OpenPriceHub <noreply@openpricehub.example.com>',
+      FEEDBACK_TO_EMAIL: 'owner@openpricehub.example.com',
+    };
+
+    const submitRes = await handleFeedback(
+      req('feedback', 'POST', {
+        type: 'missing_vendor',
+        title: 'Add Kimi official API pricing',
+        referenceUrl: 'https://platform.moonshot.cn/docs/pricing/chat',
+        message: 'Please add Moonshot Kimi official API per-million-token rates.',
+        contactEmail: 'user@example.com',
+      }),
+      envWithEmail,
+      {},
+      resendFetcher,
+    );
+    expect(submitRes.status).toBe(200);
+    const submitBody = (await submitRes.json()) as any;
+    expect(submitBody.data.emailStatus).toBe('sent');
+    expect(sent).toHaveLength(1);
+    expect(sent[0].to).toEqual(['owner@openpricehub.example.com']);
+
+    // Unauthenticated admin access is rejected.
+    const unauth = await handleFeedback(req('feedback/admin'), db.env, {});
+    expect(unauth.status).toBe(401);
+
+    // Admin can list and resolve feedback.
+    const listRes = await handleFeedback(req('feedback/admin', 'GET', undefined, db.env.ADMIN_KEY), db.env, {});
+    expect(listRes.status).toBe(200);
+    const listBody = (await listRes.json()) as any;
+    expect(listBody.data.feedback).toHaveLength(1);
+    expect(listBody.data.feedback[0].status).toBe('open');
+
+    const updateRes = await handleFeedback(
+      req(
+        `feedback/admin/${submitBody.data.id}`,
+        'PUT',
+        { status: 'resolved', adminNotes: 'Queued for next catalog update' },
+        db.env.ADMIN_KEY,
+      ),
+      db.env,
+      {},
+    );
+    expect(updateRes.status).toBe(200);
+    expect(db.sql('SELECT status FROM user_feedback WHERE id=?', [submitBody.data.id])[0].status).toBe('resolved');
   });
 });

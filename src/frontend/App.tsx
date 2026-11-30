@@ -21,6 +21,7 @@ import Account from './pages/Account';
 import Operations from './pages/Operations';
 import Guides from './pages/Guides';
 import About from './pages/About';
+import Feedback from './pages/Feedback';
 import Soon from './pages/Soon';
 
 // 同步 <html lang>
@@ -59,6 +60,7 @@ function LocaleShell() {
                 <Route path="manual-compare" element={<ManualCompareWorkspace />} />
                 <Route path="guides" element={<Guides />} />
                 <Route path="about" element={<About />} />
+                <Route path="feedback" element={<Feedback />} />
                 <Route path="submit" element={<Submit />} />
                 <Route path="submit/website" element={<DeveloperSubmit />} />
                 <Route path="websites" element={<WebsitePrices />} />

@@ -4,7 +4,7 @@ import { UNIT_LABELS as MANUAL_UNIT_LABELS } from './manualUnits';
 export const WEBSITE_CATEGORIES = ['image','video','voice','music','llm-api'] as const;
 export const CHANNEL_RELATIONSHIPS = ['official','third_party','independent'] as const;
 export const WEBSITE_PRICING_MODELS = ['free','monthly','annual','pay-as-you-go','credit-based','usage-based-package','freemium','one-time'] as const;
-export const WEBSITE_UNITS = Object.keys(MANUAL_UNIT_LABELS.zh);
+export const WEBSITE_UNITS = [...Object.keys(MANUAL_UNIT_LABELS.zh), 'per_million_tokens'];
 export interface WebsiteComponent {
   unit: string; rate: string|null; included: string|null; overage: string|null;
   creditsPerUnit: string|null; modelName:string; resolution:string; quality:string; durationSeconds:string|null;
