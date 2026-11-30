@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useLocale, useLocalePath } from '../i18n';
+import { OFFICIAL_VENDOR_PRESETS, type OfficialVendorPreset } from '../../shared/vendorPresets';
+import type { CandidateDiffSummary } from '../../shared/pricingManifest';
 import { accountApi } from './Account';
 
 interface OperationsAdminData {
@@ -8,6 +10,10 @@ interface OperationsAdminData {
     id: string;
     url: string;
     adapter: string;
+    manifest_mode?: string | null;
+    vendor_slug?: string | null;
+    validity_days?: number | null;
+    last_status?: string | null;
     submission_id: string | null;
     interval_hours: number;
     enabled: number;
@@ -21,6 +27,8 @@ interface OperationsAdminData {
     submission_id: string;
     base_version: number;
     payload_json: string;
+    diff_summary_json?: string | null;
+    risk_flags_json?: string | null;
     status: string;
     created_at: string;
   }>;
@@ -37,6 +45,21 @@ interface OperationsAdminData {
     actor: string;
     action: string;
     target: string;
+    created_at: string;
+  }>;
+  notificationLogs?: Array<{
+    id: string;
+    recipient_hash: string;
+    event_type: string;
+    target_id: string;
+    provider: string;
+    status: string;
+    error: string | null;
+    created_at: string;
+  }>;
+  blockedDomains?: Array<{
+    hostname: string;
+    reason: string;
     created_at: string;
   }>;
   fxSnapshot?: {
@@ -87,11 +110,17 @@ export default function Operations() {
   const [data, setData] = useState<OperationsAdminData | null>(null);
   const [users, setUsers] = useState<AdminUserRow[]>([]);
 
-  // Source monitoring form state (separate from owner assignment state).
+  // Source monitoring form state.
   const [url, setUrl] = useState('');
   const [adapter, setAdapter] = useState('page-watch');
+  const [vendorSlug, setVendorSlug] = useState('');
+  const [validityDays, setValidityDays] = useState('7');
   const [sourceSubmissionId, setSourceSubmissionId] = useState('');
   const [hours, setHours] = useState('24');
+
+  // Blocked domains form state.
+  const [blockHost, setBlockHost] = useState('');
+  const [blockReason, setBlockReason] = useState('');
 
   // Account creation form state.
   const [email, setEmail] = useState('');
@@ -130,6 +159,15 @@ export default function Operations() {
     } finally {
       setBusy(false);
     }
+  };
+
+  const applyPreset = (preset: OfficialVendorPreset) => {
+    setUrl(preset.defaultUrl);
+    setAdapter(preset.manifestMode === 'well-known-v1' ? 'well-known-json-v1' : preset.recommendedAdapter);
+    setHours(String(preset.intervalHours));
+    setValidityDays(String(preset.validityDays));
+    setVendorSlug(preset.slug);
+    setMessage(`${preset.name}: ${zh ? preset.notesZh : preset.notes}`);
   };
 
   const input = (
@@ -213,29 +251,61 @@ export default function Operations() {
               )}
             </div>
 
+            <div className="space-y-2 rounded-lg border border-line bg-surface-2/40 p-3">
+              <p className="text-xs font-semibold uppercase tracking-label text-ink-2">
+                {t('主流官方网站预设（一键填入，遇反爬自动转人工）', 'Mainstream official vendor presets (one-click fill; anti-bot escalates to manual)')}
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {OFFICIAL_VENDOR_PRESETS.map((preset) => (
+                  <button
+                    key={preset.slug}
+                    type="button"
+                    className={`chip ${vendorSlug === preset.slug ? 'chip-active' : ''}`}
+                    onClick={() => applyPreset(preset)}
+                  >
+                    {preset.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+
             <div className="grid gap-3 sm:grid-cols-2">
               {input('HTTPS URL', url, setUrl, 'url')}
               <label className="block">
                 <span className="label">{t('适配器', 'Adapter')}</span>
                 <select className="input" value={adapter} onChange={(e) => setAdapter(e.target.value)}>
                   <option value="page-watch">{t('页面变化监控（不猜测价格）', 'Page change monitoring')}</option>
+                  <option value="well-known-json-v1">
+                    {t('开放清单 (/.well-known/openpricehub-pricing.json)', 'Open manifest (/.well-known/openpricehub-pricing.json)')}
+                  </option>
                   <option value="website-json-v1">Website JSON v1</option>
                 </select>
               </label>
               {input(
-                t('目标提交 ID（JSON 采集必填）', 'Target submission ID (required for JSON)'),
+                t('目标提交 ID（JSON/清单采集必填）', 'Target submission ID (required for JSON/manifest)'),
                 sourceSubmissionId,
                 setSourceSubmissionId,
                 'text',
                 'ops-submissions-list',
               )}
-              <label className="block">
-                <span className="label">{t('检查间隔', 'Check interval')}</span>
-                <select className="input" value={hours} onChange={(e) => setHours(e.target.value)}>
-                  <option value="24">24h</option>
-                  <option value="12">12h</option>
-                </select>
-              </label>
+              <div className="grid grid-cols-2 gap-3">
+                <label className="block">
+                  <span className="label">{t('检查间隔', 'Check interval')}</span>
+                  <select className="input" value={hours} onChange={(e) => setHours(e.target.value)}>
+                    <option value="24">24h</option>
+                    <option value="12">12h</option>
+                  </select>
+                </label>
+                <label className="block">
+                  <span className="label">{t('有效期', 'Freshness window')}</span>
+                  <select className="input" value={validityDays} onChange={(e) => setValidityDays(e.target.value)}>
+                    <option value="3">3d (API)</option>
+                    <option value="7">7d ({t('订阅', 'Plan')})</option>
+                    <option value="14">14d</option>
+                    <option value="30">30d</option>
+                  </select>
+                </label>
+              </div>
             </div>
 
             <div className="flex flex-wrap gap-3">
@@ -247,11 +317,14 @@ export default function Operations() {
                     await call('operations/admin/sources', 'POST', {
                       url,
                       adapter,
+                      vendorSlug: vendorSlug || null,
+                      validityDays: Number(validityDays),
                       submissionId: sourceSubmissionId || null,
                       intervalHours: Number(hours),
                       enabled: true,
                     });
                     setUrl('');
+                    setVendorSlug('');
                     setSourceSubmissionId('');
                     await load();
                     setMessage(t('来源已添加。', 'Source monitor added.'));
@@ -304,14 +377,28 @@ export default function Operations() {
                     key={s.id}
                     className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line p-3 text-sm break-all"
                   >
-                    <div className="min-w-0 flex-1 space-y-0.5">
-                      <p className="font-medium text-ink">
-                        {s.url} <span className="text-xs text-ink-2">({s.adapter} · {s.interval_hours}h)</span>
-                      </p>
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-medium text-ink">{s.url}</span>
+                        {s.vendor_slug && (
+                          <span className="rounded bg-primary-50 px-2 py-0.5 text-xs font-medium text-primary-700">
+                            {s.vendor_slug}
+                          </span>
+                        )}
+                        <span className="rounded bg-surface-2 px-2 py-0.5 text-xs text-ink-2">
+                          {s.manifest_mode === 'well-known-v1' ? 'well-known-v1' : s.adapter} · {s.interval_hours}h ·{' '}
+                          {s.validity_days ?? 7}d
+                        </span>
+                        {s.last_status === 'blocked_manual_required' && (
+                          <span className="rounded bg-warn-soft px-2 py-0.5 text-xs font-medium text-warn">
+                            {t('遇反爬，需人工核对', 'Anti-bot: manual check required')}
+                          </span>
+                        )}
+                      </div>
                       <p className="text-xs text-ink-2">
                         {s.enabled ? t('已启用', 'Enabled') : t('已停用', 'Disabled')} ·{' '}
                         {s.last_error
-                          ? `${t('上次错误', 'Last error')}: ${s.last_error}`
+                          ? `${t('上次提示', 'Last notice')}: ${s.last_error}`
                           : `${t('上次成功', 'Last success')}: ${s.last_success_at || '—'}`}
                       </p>
                     </div>
@@ -346,39 +433,122 @@ export default function Operations() {
                 {t('当前没有待处理的采集候选。', 'No pending source candidates.')}
               </p>
             ) : (
-              data.candidates.map((c) => (
-                <details key={c.id} className="rounded-lg border border-line p-3">
-                  <summary className="cursor-pointer text-sm font-medium text-ink">
-                    {c.submission_id} · v{c.base_version} · {c.created_at}
-                  </summary>
-                  <pre className="mt-2 max-h-80 overflow-auto whitespace-pre-wrap break-all rounded bg-surface-2 p-2 text-xs">
-                    {c.payload_json}
-                  </pre>
-                  <div className="mt-3 flex flex-wrap gap-3">
-                    {(['apply', 'reject'] as const).map((action) => (
-                      <button
-                        key={action}
-                        disabled={busy}
-                        className="btn-secondary"
-                        onClick={() =>
-                          void act(async () => {
-                            await call('operations/admin/candidate', 'POST', { id: c.id, action });
-                            await load();
-                            setMessage(
-                              t(
-                                '候选已处理；应用草稿后请到价格审核页确认发布。',
-                                'Candidate processed. Review the draft before publishing.',
-                              ),
-                            );
-                          })
-                        }
-                      >
-                        {action === 'apply' ? t('应用到审核草稿', 'Apply to review draft') : t('拒绝', 'Reject')}
-                      </button>
-                    ))}
+              data.candidates.map((c) => {
+                let riskFlags: string[] = [];
+                let diffSummary: CandidateDiffSummary | null = null;
+                try {
+                  if (c.risk_flags_json) riskFlags = JSON.parse(c.risk_flags_json);
+                  if (c.diff_summary_json) diffSummary = JSON.parse(c.diff_summary_json);
+                } catch {
+                  // Ignore malformed legacy metadata.
+                }
+                return (
+                  <details key={c.id} className="rounded-lg border border-line p-3">
+                    <summary className="cursor-pointer text-sm font-medium text-ink">
+                      {c.submission_id} · v{c.base_version} · {c.created_at}
+                      {riskFlags.length > 0 && (
+                        <span className="ml-2 rounded bg-danger-soft px-2 py-0.5 text-xs font-semibold text-danger">
+                          {t('高风险变动', 'High-risk diff')}: {riskFlags.join(', ')}
+                        </span>
+                      )}
+                    </summary>
+                    {diffSummary && diffSummary.changes.length > 0 && (
+                      <div className="mt-2 rounded-lg border border-line bg-surface-2/60 p-3 text-xs space-y-1">
+                        <p className="font-semibold text-ink">
+                          {t('变更摘要', 'Diff summary')}: +{diffSummary.addedPlans} / -{diffSummary.removedPlans} / ~
+                          {diffSummary.modifiedPlans}
+                        </p>
+                        {diffSummary.changes.map((ch, idx) => (
+                          <p key={idx} className="text-ink-2">
+                            [{ch.change}] <strong>{ch.planName}</strong>: {ch.notes.join('; ')}
+                          </p>
+                        ))}
+                      </div>
+                    )}
+                    <pre className="mt-2 max-h-80 overflow-auto whitespace-pre-wrap break-all rounded bg-surface-2 p-2 text-xs">
+                      {c.payload_json}
+                    </pre>
+                    <div className="mt-3 flex flex-wrap gap-3">
+                      {(['apply', 'reject'] as const).map((action) => (
+                        <button
+                          key={action}
+                          disabled={busy}
+                          className="btn-secondary"
+                          onClick={() =>
+                            void act(async () => {
+                              await call('operations/admin/candidate', 'POST', { id: c.id, action });
+                              await load();
+                              setMessage(
+                                t(
+                                  '候选已处理；应用草稿后请到价格审核页确认发布。',
+                                  'Candidate processed. Review the draft before publishing.',
+                                ),
+                              );
+                            })
+                          }
+                        >
+                          {action === 'apply' ? t('应用到审核草稿', 'Apply to review draft') : t('拒绝', 'Reject')}
+                        </button>
+                      ))}
+                    </div>
+                  </details>
+                );
+              })
+            )}
+          </section>
+
+          <section className="card space-y-4 p-5">
+            <h2 className="font-display text-xl font-semibold text-ink">
+              {t('反垃圾域名黑名单', 'Anti-spam domain blocklist')}
+            </h2>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {input(t('域名（如 spam.example.com）', 'Hostname (e.g. spam.example.com)'), blockHost, setBlockHost)}
+              {input(t('拦截原因', 'Block reason'), blockReason, setBlockReason)}
+            </div>
+            <button
+              disabled={busy}
+              className="btn-secondary"
+              onClick={() =>
+                void act(async () => {
+                  await call('operations/admin/blocked-domains', 'POST', {
+                    hostname: blockHost,
+                    reason: blockReason,
+                  });
+                  setBlockHost('');
+                  setBlockReason('');
+                  await load();
+                  setMessage(t('域名已加入拦截名单。', 'Domain added to blocklist.'));
+                })
+              }
+            >
+              {t('加入黑名单', 'Block domain')}
+            </button>
+            {(data.blockedDomains || []).length > 0 && (
+              <div className="space-y-2">
+                {(data.blockedDomains || []).map((b) => (
+                  <div
+                    key={b.hostname}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line p-3 text-sm"
+                  >
+                    <div>
+                      <span className="font-mono font-medium text-ink">{b.hostname}</span>
+                      <span className="ml-2 text-xs text-ink-2">{b.reason}</span>
+                    </div>
+                    <button
+                      disabled={busy}
+                      className="text-xs font-semibold text-primary hover:underline"
+                      onClick={() =>
+                        void act(async () => {
+                          await call('operations/admin/blocked-domains', 'DELETE', { hostname: b.hostname });
+                          await load();
+                        })
+                      }
+                    >
+                      {t('移除', 'Unblock')}
+                    </button>
                   </div>
-                </details>
-              ))
+                ))}
+              </div>
             )}
           </section>
 
@@ -558,6 +728,18 @@ export default function Operations() {
               {JSON.stringify(data.checks, null, 2)}
             </pre>
           </details>
+
+          {data.notificationLogs && (
+            <details className="card p-5">
+              <summary className="cursor-pointer font-semibold text-ink">
+                {t('邮件通知日志（收件人已哈希脱敏）', 'Email notification logs (hashed recipients)')} (
+                {data.notificationLogs.length})
+              </summary>
+              <pre className="mt-3 max-h-96 overflow-auto whitespace-pre-wrap break-all text-xs">
+                {JSON.stringify(data.notificationLogs, null, 2)}
+              </pre>
+            </details>
+          )}
 
           {data.auditLogs && (
             <details className="card p-5">

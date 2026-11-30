@@ -193,10 +193,56 @@ export async function loadUnified(env: Env): Promise<UnifiedCatalog> {
   return result;
 }
 
+const UNIFIED_CACHE_KEY = 'unified:catalog:v1';
+
+export async function invalidateUnifiedCache(env: Env): Promise<void> {
+  if (!env.KV) return;
+  try {
+    await env.KV.delete(UNIFIED_CACHE_KEY);
+  } catch {
+    // Cache invalidation failure is non-fatal; TTL expires automatically.
+  }
+}
+
 export async function handleUnified(request: Request, env: Env, headers: Record<string, string>) {
   const path = new URL(request.url).pathname;
   if (path === '/api/unified/catalog' && request.method === 'GET') {
-    return successResponse(await loadUnified(env), undefined, { ...headers, 'Cache-Control': 'no-cache' });
+    if (env.KV) {
+      try {
+        const cached = await env.KV.get(UNIFIED_CACHE_KEY);
+        if (cached) {
+          return new Response(cached, {
+            status: 200,
+            headers: {
+              ...headers,
+              'Content-Type': 'application/json',
+              'Cache-Control': 'public, max-age=60, stale-while-revalidate=240',
+              'X-OPH-Cache': 'HIT',
+            },
+          });
+        }
+      } catch {
+        // Fall through to D1 load.
+      }
+    }
+    const data = await loadUnified(env);
+    const body = JSON.stringify({ success: true, data });
+    if (env.KV) {
+      try {
+        await env.KV.put(UNIFIED_CACHE_KEY, body, { expirationTtl: 300 });
+      } catch {
+        // Non-fatal.
+      }
+    }
+    return new Response(body, {
+      status: 200,
+      headers: {
+        ...headers,
+        'Content-Type': 'application/json',
+        'Cache-Control': 'public, max-age=60, stale-while-revalidate=240',
+        'X-OPH-Cache': 'MISS',
+      },
+    });
   }
   if (path === '/api/unified/admin/link' && request.method === 'PUT') {
     const actor = await administrator(request, env);
@@ -253,6 +299,7 @@ export async function handleUnified(request: Request, env: Env, headers: Record<
       .bind(x.productId || null, x.modelId || null, x.productModelId || null, x.listingId)
       .run();
     await audit(env, actor.id, 'link-listing', x.listingId);
+    await invalidateUnifiedCache(env);
     return successResponse({}, undefined, headers);
   }
   return errorResponse('Not found', 404, headers);

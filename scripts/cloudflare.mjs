@@ -103,8 +103,9 @@ export async function main(argv=process.argv.slice(2)){
   save(join(backups,`${config.target}-${Date.now()}-after-counts.json`),JSON.stringify(after,null,2));
   console.log('Migrations and compatibility checks passed. Existing legacy row counts preserved.');
   if(command==='deploy'){
-   // Only the application secret is sent. API token remains a local process credential.
-   wr(['secret','bulk'],{input:JSON.stringify({ADMIN_KEY:secrets.ADMIN_KEY}),quiet:true});
+   // Only application secrets are sent. API token remains a local process credential.
+   const appSecrets={ADMIN_KEY:secrets.ADMIN_KEY,...(secrets.TURNSTILE_SECRET_KEY?{TURNSTILE_SECRET_KEY:secrets.TURNSTILE_SECRET_KEY}:{}),...(secrets.RESEND_API_KEY?{RESEND_API_KEY:secrets.RESEND_API_KEY}:{})};
+   wr(['secret','bulk'],{input:JSON.stringify(appSecrets),quiet:true});
    wr(['deploy','--keep-vars']);
    for(const path of ['/zh','/api/websites','/api/models']){
     const res=await fetch(config.siteUrl+path,{redirect:'manual',signal:AbortSignal.timeout(20000)});

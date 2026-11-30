@@ -2,6 +2,7 @@ import type { Env } from '../../shared/types';
 import { administrator, readJson, audit } from '../services/auth';
 import { readFx, syncFx, checkSources } from '../services/operations';
 import { publicHttps } from '../../shared/websiteSubmission';
+import { WELL_KNOWN_PRICING_PATH } from '../../shared/pricingManifest';
 import { successResponse, errorResponse } from '../utils/response';
 
 export async function handleOperations(
@@ -35,6 +36,8 @@ export async function handleOperations(
         models,
         productModels,
         submissions,
+        notificationLogs,
+        blockedDomains,
       ] = await Promise.all([
         env.DB.prepare('SELECT * FROM source_monitors ORDER BY id').all(),
         env.DB.prepare("SELECT * FROM source_candidates WHERE status='pending' ORDER BY created_at DESC LIMIT 100").all(),
@@ -64,6 +67,8 @@ export async function handleOperations(
           updated_at: string;
           draft_json: string;
         }>(),
+        env.DB.prepare('SELECT * FROM notification_logs ORDER BY rowid DESC LIMIT 50').all(),
+        env.DB.prepare('SELECT * FROM blocked_domains ORDER BY created_at DESC LIMIT 200').all(),
       ]);
 
       const fxSnapshot = fxRow
@@ -82,6 +87,8 @@ export async function handleOperations(
           candidates: candidates.results,
           checks: checks.results,
           auditLogs: auditLogs.results,
+          notificationLogs: notificationLogs.results,
+          blockedDomains: blockedDomains.results,
           fxSnapshot,
           linkTargets: {
             listings: listings.results,
@@ -112,29 +119,81 @@ export async function handleOperations(
 
     if (path === '/api/operations/admin/sources' && request.method === 'POST') {
       const x = await readJson(request);
+      const rawAdapter = x.adapter === 'well-known-json-v1' ? 'website-json-v1' : x.adapter;
+      const manifestMode =
+        x.adapter === 'well-known-json-v1' || x.manifestMode === 'well-known-v1' ? 'well-known-v1' : 'standard';
+      const validityDays = x.validityDays === undefined ? 7 : Number(x.validityDays);
+      const vendorSlug = typeof x.vendorSlug === 'string' && x.vendorSlug.trim() ? x.vendorSlug.trim().slice(0, 64) : null;
+
       if (
-        !['page-watch', 'website-json-v1'].includes(x.adapter) ||
+        !['page-watch', 'website-json-v1'].includes(rawAdapter) ||
         ![12, 24].includes(x.intervalHours) ||
+        ![3, 7, 14, 30].includes(validityDays) ||
         typeof x.enabled !== 'boolean'
       ) {
         return errorResponse('Invalid source configuration', 400, headers);
       }
-      const url = publicHttps(x.url, 'source');
+
+      let url = publicHttps(x.url, 'source');
+      if (manifestMode === 'well-known-v1') {
+        const parsed = new URL(url);
+        if (parsed.pathname === '/' || parsed.pathname === '') {
+          parsed.pathname = WELL_KNOWN_PRICING_PATH;
+          url = parsed.href;
+        }
+      }
+
       if (
-        x.adapter === 'website-json-v1' &&
+        rawAdapter === 'website-json-v1' &&
         (!x.submissionId ||
           !(await env.DB.prepare('SELECT id FROM website_submissions WHERE id=?').bind(x.submissionId).first()))
       ) {
         return errorResponse('Explicit target submission required', 400, headers);
       }
+
       const id = crypto.randomUUID();
       await env.DB.prepare(
-        'INSERT INTO source_monitors(id,url,adapter,submission_id,interval_hours,enabled) VALUES(?,?,?,?,?,?)',
+        'INSERT INTO source_monitors(id,url,adapter,submission_id,interval_hours,enabled,vendor_slug,validity_days,manifest_mode) VALUES(?,?,?,?,?,?,?,?,?)',
       )
-        .bind(id, url, x.adapter, x.submissionId || null, x.intervalHours, Number(x.enabled))
+        .bind(
+          id,
+          url,
+          rawAdapter,
+          x.submissionId || null,
+          x.intervalHours,
+          Number(x.enabled),
+          vendorSlug,
+          validityDays,
+          manifestMode,
+        )
         .run();
       await audit(env, actor.id, 'add-source', id);
-      return successResponse({ id }, undefined, headers);
+      return successResponse({ id, url, manifestMode }, undefined, headers);
+    }
+
+    if (path === '/api/operations/admin/blocked-domains' && request.method === 'POST') {
+      const x = await readJson(request);
+      const hostname = String(x.hostname || '').trim().toLowerCase();
+      const reason = String(x.reason || '').trim().slice(0, 500);
+      if (!/^(?=.{1,253}$)[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?\.[a-z]{2,}$/.test(hostname) || !reason) {
+        return errorResponse('Valid public hostname and reason required', 400, headers);
+      }
+      await env.DB.prepare(
+        'INSERT INTO blocked_domains(hostname,reason,created_at) VALUES(?,?,?) ON CONFLICT(hostname) DO UPDATE SET reason=excluded.reason',
+      )
+        .bind(hostname, reason, new Date().toISOString())
+        .run();
+      await audit(env, actor.id, 'block-domain', hostname);
+      return successResponse({ hostname }, undefined, headers);
+    }
+
+    if (path === '/api/operations/admin/blocked-domains' && request.method === 'DELETE') {
+      const x = await readJson(request);
+      const hostname = String(x.hostname || '').trim().toLowerCase();
+      const change = await env.DB.prepare('DELETE FROM blocked_domains WHERE hostname=?').bind(hostname).run();
+      if (!change.meta.changes) return errorResponse('Blocked domain not found', 404, headers);
+      await audit(env, actor.id, 'unblock-domain', hostname);
+      return successResponse({ hostname }, undefined, headers);
     }
 
     if (path === '/api/operations/admin/check' && request.method === 'POST') {

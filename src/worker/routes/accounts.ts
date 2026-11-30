@@ -12,6 +12,7 @@ import {
   audit,
 } from '../services/auth';
 import { validateWebsiteDraft } from '../../shared/websiteSubmission';
+import { verifyTurnstile } from '../services/turnstile';
 
 function sessionClearCookie(request: Request): string {
   const secure = new URL(request.url).protocol === 'https:';
@@ -35,6 +36,15 @@ export async function handleAccounts(
 
     if ((path === '/register' || path === '/login') && request.method === 'POST') {
       const x = await readJson(request);
+      const turnstile = await verifyTurnstile(
+        x.turnstileToken,
+        request.headers.get('CF-Connecting-IP'),
+        env,
+        fetcher,
+      );
+      if (!turnstile.ok) {
+        return errorResponse(turnstile.error || 'Human verification failed', 403, headers);
+      }
       const email = String(x.email || '').trim().toLowerCase();
       const password = x.password;
       if (

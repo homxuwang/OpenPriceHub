@@ -8,10 +8,11 @@ export const DEFAULT_SECRETS=join(ROOT,'config/cloudflare.secrets.local.json');
 const fail=key=>{throw new Error(`Invalid or missing configuration field: ${key}`);};
 function keys(object,allowed,field){if(!object||typeof object!=='object'||Array.isArray(object)||Object.keys(object).some(k=>!allowed.includes(k)))fail(field);}
 export function validateSettings(raw,secret){
- keys(raw,['schemaVersion','target','accountId','workerName','siteUrl','database','kvNamespaceId','workersDev','customDomain','includeSeedData','cronSchedules','automaticFx'],'config');
- keys(secret,['CLOUDFLARE_API_TOKEN','ADMIN_KEY'],'secrets');
+ keys(raw,['schemaVersion','target','accountId','workerName','siteUrl','database','kvNamespaceId','workersDev','customDomain','includeSeedData','cronSchedules','automaticFx','notifyFromEmail'],'config');
+ keys(secret,['CLOUDFLARE_API_TOKEN','ADMIN_KEY','TURNSTILE_SECRET_KEY','RESEND_API_KEY'],'secrets');
  if(raw.cronSchedules!==undefined&&(!Array.isArray(raw.cronSchedules)||raw.cronSchedules.length>2||raw.cronSchedules.some(x=>!['0 1 * * *','0 1,13 * * *'].includes(x))))fail('cronSchedules (daily/twice-daily UTC)');
  if(raw.automaticFx!==undefined&&typeof raw.automaticFx!=='boolean')fail('automaticFx');
+ if(raw.notifyFromEmail!==undefined&&raw.notifyFromEmail!==null&&(typeof raw.notifyFromEmail!=='string'||!/^[^<>\r\n]+<\S+@\S+\.\S+>$/.test(raw.notifyFromEmail)&&!/^\S+@\S+\.\S+$/.test(raw.notifyFromEmail)))fail('notifyFromEmail');
  if(raw.schemaVersion!==1)fail('schemaVersion');
  if(!['production','staging'].includes(raw.target))fail('target');
  if(!/^[a-f0-9]{32}$/i.test(raw.accountId||''))fail('accountId');
@@ -28,6 +29,9 @@ export function validateSettings(raw,secret){
  if(typeof secret.CLOUDFLARE_API_TOKEN!=='string'||!/^[a-zA-Z0-9_-]{20,256}$/.test(secret.CLOUDFLARE_API_TOKEN)||/^your|replace|fill/i.test(secret.CLOUDFLARE_API_TOKEN))fail('CLOUDFLARE_API_TOKEN');
  if(typeof secret.ADMIN_KEY!=='string'||!/^[a-zA-Z0-9_-]{32,256}$/.test(secret.ADMIN_KEY)||/^your|dev-admin|replace|fill/i.test(secret.ADMIN_KEY))fail('ADMIN_KEY (32+ random characters)');
  if(secret.ADMIN_KEY===secret.CLOUDFLARE_API_TOKEN)fail('ADMIN_KEY must differ from API token');
+ for(const opt of ['TURNSTILE_SECRET_KEY','RESEND_API_KEY']){
+  if(secret[opt]!==undefined&&secret[opt]!==''&&(typeof secret[opt]!=='string'||secret[opt].length<16||secret[opt].length>256||/^your|replace|fill/i.test(secret[opt])))fail(opt);
+ }
  return {config:{...raw,siteUrl:site.origin},secrets:{...secret}};
 }
 export function loadSettings(configPath=DEFAULT_CONFIG,secretsPath=DEFAULT_SECRETS){
@@ -46,7 +50,7 @@ export function sanitize(text,secrets){
 export function publicWrangler(config,runtime){
  const w={name:config.workerName,main:join(ROOT,'src/worker/index.ts'),compatibility_date:'2024-01-01',compatibility_flags:['nodejs_compat'],account_id:config.accountId,workers_dev:config.workersDev,
   assets:{directory:join(ROOT,'dist'),binding:'ASSETS',not_found_handling:'single-page-application',run_worker_first:true},
-  vars:{SITE_URL:config.siteUrl,...(config.automaticFx?{FX_SYNC_ENABLED:'true'}:{})},
+  vars:{SITE_URL:config.siteUrl,...(config.automaticFx?{FX_SYNC_ENABLED:'true'}:{}),...(config.notifyFromEmail?{NOTIFY_FROM_EMAIL:config.notifyFromEmail}:{})},
   d1_databases:[{binding:'DB',database_name:config.database.name,database_id:config.database.id,migrations_dir:join(runtime,'migrations')}],
   send_metrics:false};
  if(config.cronSchedules?.length)w.triggers={crons:config.cronSchedules};

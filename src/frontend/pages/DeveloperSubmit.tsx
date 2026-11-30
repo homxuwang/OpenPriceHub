@@ -2,6 +2,11 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useLocale, useLocalePath } from '../i18n';
 import { emptyWebsiteDraft, validateWebsiteDraft } from '../../shared/websiteSubmission';
+import {
+  buildPricingManifest,
+  parsePricingManifest,
+  WELL_KNOWN_PRICING_PATH,
+} from '../../shared/pricingManifest';
 import WebsiteEditor from '../websites/WebsiteEditor';
 import { websiteApi, websiteRequestId } from '../websites/api';
 
@@ -18,6 +23,8 @@ export default function DeveloperSubmit() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [received, setReceived] = useState('');
+  const [manifestInput, setManifestInput] = useState('');
+  const [manifestNotice, setManifestNotice] = useState('');
 
   useEffect(() => {
     document.title = `${tr('提交我的 AI 网站', 'Submit my AI website')} | OpenPriceHub`;
@@ -41,6 +48,41 @@ export default function DeveloperSubmit() {
     }
   }
 
+  function importManifest() {
+    setManifestNotice('');
+    try {
+      const parsed = parsePricingManifest(JSON.parse(manifestInput));
+      setDraft(parsed);
+      setManifestNotice(
+        tr('已从 openpricehub-pricing.json 导入草稿，请核对后提交审核。', 'Imported draft from openpricehub-pricing.json. Review before submitting.'),
+      );
+    } catch (err) {
+      setManifestNotice((err as Error).message);
+    }
+  }
+
+  function downloadManifest() {
+    setManifestNotice('');
+    try {
+      const manifest = buildPricingManifest(draft);
+      const blob = new Blob([JSON.stringify(manifest, null, 2) + '\n'], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'openpricehub-pricing.json';
+      a.click();
+      URL.revokeObjectURL(url);
+      setManifestNotice(
+        tr(
+          `已导出标准清单。你可以将其托管在网站的 ${WELL_KNOWN_PRICING_PATH} 以支持后续自动候选同步。`,
+          `Exported manifest. Host it at ${WELL_KNOWN_PRICING_PATH} on your site for automated candidate syncing.`,
+        ),
+      );
+    } catch (err) {
+      setManifestNotice((err as Error).message);
+    }
+  }
+
   return (
     <div className="mx-auto max-w-4xl space-y-5">
       <header className="space-y-2">
@@ -50,8 +92,8 @@ export default function DeveloperSubmit() {
         </h1>
         <p className="text-sm text-ink-2">
           {tr(
-            '欢迎独立开发者、官方服务和第三方渠道提交。提交后进入审核，管理员核对并编辑价格后才会公开；提交不代表获得官方身份认证。联系邮箱仅用于管理审核，不公开展示。',
-            'Independent developers, official services and third-party channels are welcome. An administrator reviews and edits prices before publication. Submission does not verify official ownership. Your email is private.',
+            '欢迎独立开发者、官方服务和第三方渠道提交。提交后进入审核，管理员核对并编辑价格后才会公开；提交不代表获得官方身份认证。联系邮箱仅用于管理审核与状态通知，不公开展示。',
+            'Independent developers, official services and third-party channels are welcome. An administrator reviews and edits prices before publication. Submission does not verify official ownership. Your email stays private and is used only for review status updates.',
           )}
         </p>
         <div className="flex flex-wrap gap-4 text-sm font-medium text-primary">
@@ -63,6 +105,43 @@ export default function DeveloperSubmit() {
           </Link>
         </div>
       </header>
+
+      <details className="card p-5">
+        <summary className="cursor-pointer font-semibold text-ink">
+          {tr(
+            `开放协议：${WELL_KNOWN_PRICING_PATH} 导入与导出（可选）`,
+            `Open manifest: import or export ${WELL_KNOWN_PRICING_PATH} (optional)`,
+          )}
+        </summary>
+        <div className="mt-3 space-y-3 text-sm text-ink-2">
+          <p>
+            {tr(
+              `个人站长可将标准报价文件托管在自己域名的 ${WELL_KNOWN_PRICING_PATH}。管理员配置监控后可定期拉取变更生成候选（仍需人工核对发布）。`,
+              `Site owners can host a structured pricing manifest at ${WELL_KNOWN_PRICING_PATH} on their domain for scheduled candidate syncing (publication still requires review).`,
+            )}
+          </p>
+          <textarea
+            className="input font-mono text-xs"
+            rows={5}
+            placeholder={`{"spec":"openpricehub-pricing-v1","schemaVersion":1,"website":{...}}`}
+            value={manifestInput}
+            onChange={(e) => setManifestInput(e.target.value)}
+          />
+          <div className="flex flex-wrap gap-3">
+            <button type="button" className="btn-secondary" onClick={importManifest}>
+              {tr('从 JSON 导入表单', 'Import JSON into form')}
+            </button>
+            <button type="button" className="btn-secondary" onClick={downloadManifest}>
+              {tr('导出当前表单为 openpricehub-pricing.json', 'Export form as openpricehub-pricing.json')}
+            </button>
+          </div>
+          {manifestNotice && (
+            <p role="status" className="rounded-lg bg-surface-2 p-2.5 text-xs text-ink">
+              {manifestNotice}
+            </p>
+          )}
+        </div>
+      </details>
 
       {received ? (
         <div className="card space-y-3 p-6" role="status">

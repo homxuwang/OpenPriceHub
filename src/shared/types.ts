@@ -175,11 +175,14 @@ export interface PriceCompareResponse {
 // Worker 环境变量
 export interface Env {
   DB: D1Database;
-  KV: KVNamespace;
+  KV?: KVNamespace;
   ADMIN_KEY: string;
   SITE_URL?: string;
   ALLOW_HTTP_AUTH?: string;
   FX_SYNC_ENABLED?: string;
+  TURNSTILE_SECRET_KEY?: string;
+  RESEND_API_KEY?: string;
+  NOTIFY_FROM_EMAIL?: string;
   ASSETS: { fetch: typeof fetch };
 }
 

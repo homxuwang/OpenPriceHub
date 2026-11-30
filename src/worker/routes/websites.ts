@@ -1,4 +1,7 @@
 import { administrator,principal,sameOrigin } from '../services/auth';
+import { verifyTurnstile } from '../services/turnstile';
+import { sendNotification } from '../services/notifications';
+import { invalidateUnifiedCache } from './unified';
 import type { D1PreparedStatement } from '@cloudflare/workers-types';
 import type { Env } from '../../shared/types';
 import { validateWebsiteDraft, type WebsiteReviewRecord } from '../../shared/websiteSubmission';
@@ -14,7 +17,7 @@ async function body(request:Request):Promise<any>{
  const result=new Uint8Array(size);let offset=0;for(const c of chunks){result.set(c,offset);offset+=c.length;}
  try{return JSON.parse(new TextDecoder().decode(result));}catch{throw new Error('Invalid JSON');}
 }
-export async function handleWebsites(request:Request,env:Env,baseHeaders:Record<string,string>):Promise<Response>{
+export async function handleWebsites(request:Request,env:Env,baseHeaders:Record<string,string>,fetcher:typeof fetch=fetch):Promise<Response>{
  const path=new URL(request.url).pathname,headers={...baseHeaders,'Cache-Control':'no-store'};
  try{
   if(path.startsWith('/api/websites/admin')){
@@ -64,6 +67,13 @@ export async function handleWebsites(request:Request,env:Env,baseHeaders:Record<
     const status=input.action==='publish'?'approved':input.action==='reject'?'rejected':input.action==='request_changes'?'changes_requested':row.status;
     statements.push(db.prepare('UPDATE website_submissions SET draft_json=?,status=?,version=version+1,listing_id=?,admin_notes=?,updated_at=? WHERE id=?').bind(JSON.stringify(draft),status,listingId,notes,now,row.id));
     try{await db.batch(statements);}catch(error){if(/stale_review|UNIQUE constraint failed: website_review_logs/.test(String(error)))return errorResponse('Record changed. Reload before editing.',409,headers);throw error;}
+    if(input.action==='publish')await invalidateUnifiedCache(env);
+    if(['publish','request_changes','reject'].includes(input.action)){
+     const eventType=input.action==='publish'?'submission_approved':input.action==='request_changes'?'submission_changes_requested':'submission_rejected';
+     const subject=input.action==='publish'?`[OpenPriceHub] Published: ${draft.name}`:input.action==='request_changes'?`[OpenPriceHub] Changes requested: ${draft.name}`:`[OpenPriceHub] Submission not approved: ${draft.name}`;
+     const text=input.action==='publish'?`Your pricing submission for ${draft.name} (ID: ${row.id}) has been reviewed and published on OpenPriceHub.`:`Your submission for ${draft.name} (ID: ${row.id}) was updated with status "${status}".\n\nReviewer notes: ${notes}`;
+     await sendNotification(env,{to:row.contact_email,eventType,targetId:row.id,subject,text},fetcher);
+    }
     return successResponse({id:row.id,status,version:row.version+1,listingId},'Review saved',headers);
    }
    return errorResponse('Not found',404,headers);
@@ -72,9 +82,18 @@ export async function handleWebsites(request:Request,env:Env,baseHeaders:Record<
    if(!sameOrigin(request,env))return errorResponse('Origin not allowed',403,headers);
    const owner=await principal(request,env);
    const input=await body(request);if(input.company)return errorResponse('Invalid submission',400,headers);
+   const turnstile=await verifyTurnstile(input.turnstileToken,request.headers.get('CF-Connecting-IP'),env,fetcher);
+   if(!turnstile.ok)return errorResponse(turnstile.error||'Human verification failed',403,headers);
    if(typeof input.requestId!=='string'||!/^[-a-zA-Z0-9]{16,80}$/.test(input.requestId))return errorResponse('Request ID required',400,headers);
    const draft=validateWebsiteDraft(input.draft),email=String(input.contactEmail||'').trim();
    if(email.length>254||!/^\S+@\S+\.\S+$/.test(email)||input.consent!==true)return errorResponse('Valid contact email and publication consent required',400,headers);
+   const hosts=[new URL(draft.website).hostname.toLowerCase(),new URL(draft.pricingUrl).hostname.toLowerCase()];
+   for(const host of new Set(hosts)){
+    try{
+     const blocked=await env.DB.prepare('SELECT hostname FROM blocked_domains WHERE hostname=?').bind(host).first();
+     if(blocked)return errorResponse('Submissions from this domain are not accepted',403,headers);
+    }catch{/* Migration 0008 optional in legacy test snapshots */}
+   }
    const original=JSON.stringify(draft),existing=await env.DB.prepare('SELECT original_json,contact_email FROM website_submissions WHERE id=?').bind(input.requestId).first<{original_json:string;contact_email:string}>();
    if(existing){if(existing.original_json!==original||existing.contact_email!==email)return errorResponse('Request ID already used',409,headers);return successResponse({id:input.requestId,status:'received'},'Already received',headers);}
    const now=new Date(),stamp=now.toISOString();

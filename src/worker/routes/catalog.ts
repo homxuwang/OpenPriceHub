@@ -7,6 +7,7 @@ import {
   validateCatalog,
 } from "../../shared/catalog/logic";
 import { catalogStatements } from "../../shared/catalog/persistence";
+import { invalidateUnifiedCache } from "./unified";
 import { successResponse, errorResponse } from "../utils/response";
 export async function loadCatalog(
   env: Env,
@@ -135,6 +136,7 @@ export async function handleCatalog(
         headers,
       );
     }
+    await invalidateUnifiedCache(env);
     return successResponse(
       { revision },
       "Catalog published atomically.",
