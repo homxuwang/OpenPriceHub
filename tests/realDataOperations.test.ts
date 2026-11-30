@@ -16,8 +16,8 @@ beforeEach(()=>{db=database();});afterEach(()=>db.close());
 function request(path:string,method='GET',body?:unknown,cookie?:string,key?:string){return new Request('https://test.example.com/api/'+path,{method,headers:{'Content-Type':'application/json',...(cookie?{Cookie:cookie}:{}),...(key?{'X-Admin-Key':key}:{})},body:body===undefined?undefined:JSON.stringify(body)});}
 async function account(path:string,method='GET',body?:unknown,cookie?:string,key?:string,fetcher?:typeof fetch){const r=await handleAccounts(request('accounts/'+path,method,body,cookie,key),db.env,{},fetcher);return {status:r.status,body:await r.json() as any,cookie:r.headers.get('Set-Cookie')?.split(';')[0]};}
 async function user(role='developer',email='sim@example.com'){
- if(role==='developer')await account('register','POST',{email,password:'test-password-12345'});else await account('admin/users','POST',{email,password:'test-password-12345',role},undefined,db.env.ADMIN_KEY);
- const result=await account('login','POST',{email,password:'test-password-12345'});expect(result.status).toBe(200);return result.cookie!;
+ if(role==='developer')await account('register','POST',{email,password:'TestPass123!'});else await account('admin/users','POST',{email,password:'TestPass123!',role},undefined,db.env.ADMIN_KEY);
+ const result=await account('login','POST',{email,password:'TestPass123!'});expect(result.status).toBe(200);return result.cookie!;
 }
 const draft=()=>({...emptyWebsiteDraft(),name:'SIM tested site',website:'https://sim.example.com',pricingUrl:'https://sim.example.com/pricing',plans:[{...emptyWebsitePlan(),name:'SIM monthly',billing:'monthly' as const,pricingModels:['monthly'],amount:'12.123456789012'}]});
 async function submit(cookie?:string,id='sim-test-submission-00001'){
@@ -32,7 +32,7 @@ it('denies every unauthenticated legacy write before touching the database',asyn
  expect(db.sql('SELECT count(*) AS n FROM models')[0].n).toBe(6);
 });
 it('stores password hashes and opaque session digests; logout revokes sessions',async()=>{
- const cookie=await user();const row=db.sql('SELECT * FROM users')[0];expect(row.password_hash).not.toBe('test-password-12345');expect(row.password_hash).toHaveLength(64);expect(db.sql('SELECT token_hash FROM auth_sessions')[0].token_hash).not.toBe(cookie.slice(12));
+ const cookie=await user();const row=db.sql('SELECT * FROM users')[0];expect(row.password_hash).not.toBe('TestPass123!');expect(row.password_hash).toHaveLength(64);expect(db.sql('SELECT token_hash FROM auth_sessions')[0].token_hash).not.toBe(cookie.slice(12));
  expect((await principal(request('accounts/me','GET',undefined,cookie),db.env))?.role).toBe('developer');
  await account('logout','POST',{},cookie);expect(await principal(request('accounts/me','GET',undefined,cookie),db.env)).toBeNull();
 });
@@ -51,7 +51,7 @@ it('disabling an account immediately revokes its existing sessions',async()=>{
  expect(await principal(request('accounts/me','GET',undefined,cookie),db.env)).toBeNull();
 });
 it('rejects cross-origin authenticated mutations',async()=>{
- const r=request('accounts/admin/users','POST',{email:'a@example.com',password:'test-password-12345',role:'admin'},undefined,db.env.ADMIN_KEY);r.headers.set('Origin','https://evil.example.com');expect((await handleAccounts(r,db.env,{})).status).toBe(403);
+ const r=request('accounts/admin/users','POST',{email:'a@example.com',password:'TestPass123!',role:'admin'},undefined,db.env.ADMIN_KEY);r.headers.set('Origin','https://evil.example.com');expect((await handleAccounts(r,db.env,{})).status).toBe(403);
 });
 it('developer ownership is bound to account ID, never the submitted contact email',async()=>{
  await submit();const cookie=await user();expect((await account('submissions','GET',undefined,cookie)).body.data.submissions).toEqual([]);
@@ -108,8 +108,8 @@ it('session expiry and malformed tokens fail closed',async()=>{
  const cookie=await user();db.sql("UPDATE auth_sessions SET expires_at='2000-01-01'");expect(await principal(request('accounts/me','GET',undefined,cookie),db.env)).toBeNull();expect(await digest('token')).toHaveLength(64);
 });
 it('password changes revoke sessions and require the new password',async()=>{
- const cookie=await user();expect((await account('password','POST',{currentPassword:'test-password-12345',newPassword:'changed-test-password-456'},cookie)).status).toBe(200);expect(await principal(request('accounts/me','GET',undefined,cookie),db.env)).toBeNull();
- expect((await account('login','POST',{email:'sim@example.com',password:'test-password-12345'})).status).toBe(401);expect((await account('login','POST',{email:'sim@example.com',password:'changed-test-password-456'})).status).toBe(200);
+ const cookie=await user();expect((await account('password','POST',{currentPassword:'TestPass123!',newPassword:'ChangedPass456!'},cookie)).status).toBe(200);expect(await principal(request('accounts/me','GET',undefined,cookie),db.env)).toBeNull();
+ expect((await account('login','POST',{email:'sim@example.com',password:'TestPass123!'})).status).toBe(401);expect((await account('login','POST',{email:'sim@example.com',password:'ChangedPass456!'})).status).toBe(200);
 });
 it('a failed structured parse never advances the successful content hash',async()=>{
  await submit();db.sql("INSERT INTO source_monitors(id,url,adapter,submission_id,interval_hours,enabled) VALUES('s','https://official.example.com/pricing.json','website-json-v1','sim-test-submission-00001',12,1)");
@@ -154,15 +154,15 @@ it('matches logout cookie Secure flag to request protocol and guards duplicate/m
  const httpsLogout=await handleAccounts(request('accounts/logout','POST',{}),db.env,{});
  expect(httpsLogout.headers.get('Set-Cookie')).toContain('Secure');
 
- expect((await account('admin/users','POST',{email:'  Dup@Example.com  ',password:'test-password-12345',role:'reviewer'},undefined,db.env.ADMIN_KEY)).status).toBe(200);
- expect((await account('admin/users','POST',{email:'dup@example.com',password:'test-password-12345',role:'reviewer'},undefined,db.env.ADMIN_KEY)).status).toBe(409);
+ expect((await account('admin/users','POST',{email:'  Dup@Example.com  ',password:'TestPass123!',role:'reviewer'},undefined,db.env.ADMIN_KEY)).status).toBe(200);
+ expect((await account('admin/users','POST',{email:'dup@example.com',password:'TestPass123!',role:'reviewer'},undefined,db.env.ADMIN_KEY)).status).toBe(409);
 
  const uid=db.sql("SELECT id FROM users WHERE email='dup@example.com'")[0].id;
  const beforeAudits=db.sql('SELECT count(*) AS n FROM operations_audit')[0].n;
  expect((await account('admin/assign','POST',{userId:uid,submissionId:'missing-submission-id'},undefined,db.env.ADMIN_KEY)).status).toBe(404);
  expect(db.sql('SELECT count(*) AS n FROM operations_audit')[0].n).toBe(beforeAudits);
 
- expect((await account('password','POST',{currentPassword:'test-password-12345',newPassword:'changed-test-password-456'},undefined,db.env.ADMIN_KEY)).status).toBe(400);
+ expect((await account('password','POST',{currentPassword:'TestPass123!',newPassword:'changed-test-password-456'},undefined,db.env.ADMIN_KEY)).status).toBe(400);
 });
 it('supports source enable/disable toggle with audit logs and exposes operations overview metadata',async()=>{
  await submit();await publish();

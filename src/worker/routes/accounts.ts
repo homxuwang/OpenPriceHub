@@ -19,6 +19,21 @@ function sessionClearCookie(request: Request): string {
   return `oph_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0${secure ? '; Secure' : ''}`;
 }
 
+function isStrongPassword(password: unknown): password is string {
+  return (
+    typeof password === 'string' &&
+    password.length >= 8 &&
+    password.length <= 128 &&
+    /[a-z]/.test(password) &&
+    /[A-Z]/.test(password) &&
+    /\d/.test(password) &&
+    /[^A-Za-z0-9\s]/.test(password)
+  );
+}
+
+const STRONG_PASSWORD_HINT =
+  'Password must be 8-128 characters and include uppercase, lowercase, number, and special character';
+
 export async function handleAccounts(
   request: Request,
   env: Env,
@@ -47,14 +62,15 @@ export async function handleAccounts(
       }
       const email = String(x.email || '').trim().toLowerCase();
       const password = x.password;
+      if (!/^\S+@\S+\.\S+$/.test(email) || email.length > 254) {
+        return errorResponse('Valid email required', 400, headers);
+      }
       if (
-        !/^\S+@\S+\.\S+$/.test(email) ||
-        email.length > 254 ||
-        typeof password !== 'string' ||
-        password.length < 12 ||
-        password.length > 128
+        path === '/register'
+          ? !isStrongPassword(password)
+          : typeof password !== 'string' || password.length < 8 || password.length > 128
       ) {
-        return errorResponse('Valid email and 12–128 character password required', 400, headers);
+        return errorResponse(STRONG_PASSWORD_HINT, 400, headers);
       }
 
       const reqUrl = new URL(request.url);
@@ -156,12 +172,12 @@ export async function handleAccounts(
         if (
           !['admin', 'reviewer', 'developer'].includes(x.role) ||
           !/^\S+@\S+\.\S+$/.test(email) ||
-          email.length > 254 ||
-          typeof x.password !== 'string' ||
-          x.password.length < 12 ||
-          x.password.length > 128
+          email.length > 254
         ) {
-          return errorResponse('Invalid account', 400, headers);
+          return errorResponse('Valid email and role required', 400, headers);
+        }
+        if (!isStrongPassword(x.password)) {
+          return errorResponse(STRONG_PASSWORD_HINT, 400, headers);
         }
         const salt = nonce();
         const id = crypto.randomUUID();
@@ -217,13 +233,8 @@ export async function handleAccounts(
         return errorResponse('Bootstrap administrator key cannot change an account password', 400, headers);
       }
       const x = await readJson(request);
-      if (
-        typeof x.currentPassword !== 'string' ||
-        typeof x.newPassword !== 'string' ||
-        x.newPassword.length < 12 ||
-        x.newPassword.length > 128
-      ) {
-        return errorResponse('Invalid password', 400, headers);
+      if (typeof x.currentPassword !== 'string' || !isStrongPassword(x.newPassword)) {
+        return errorResponse(STRONG_PASSWORD_HINT, 400, headers);
       }
       if (!(await limited(env.DB, 'password:' + user.id, 5, 900))) {
         return errorResponse('Too many password attempts', 429, headers);

@@ -130,7 +130,7 @@ export default function Account() {
             />
           </label>
           <label className="block">
-            <span className="label">{t('密码（至少 12 位）', 'Password (12+ characters)')}</span>
+            <span className="label">{t('密码（8位以上，含大小写字母、数字和特殊字符）', 'Password (8+ chars: upper, lower, digit, symbol)')}</span>
             <input
               className="input"
               type="password"
@@ -287,7 +287,7 @@ export default function Account() {
                 />
               </label>
               <label className="block">
-                <span className="label">{t('新密码（至少 12 位）', 'New password (12+ characters)')}</span>
+                <span className="label">{t('新密码（8位以上，含大小写字母、数字和特殊字符）', 'New password (8+ chars: upper, lower, digit, symbol)')}</span>
                 <input
                   className="input"
                   type="password"

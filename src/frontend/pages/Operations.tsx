@@ -574,7 +574,12 @@ export default function Operations() {
             </h2>
             <div className="grid gap-3 sm:grid-cols-3">
               {input('Email', email, setEmail, 'email')}
-              {input(t('初始密码（至少 12 位）', 'Initial password (12+ characters)'), password, setPassword, 'password')}
+              {input(
+                t('初始密码（8位以上，含大小写字母、数字和特殊字符）', 'Initial password (8+ chars: upper, lower, digit, symbol)'),
+                password,
+                setPassword,
+                'password',
+              )}
               <label className="block">
                 <span className="label">{t('角色', 'Role')}</span>
                 <select className="input" aria-label="Account role" value={role} onChange={(e) => setRole(e.target.value)}>

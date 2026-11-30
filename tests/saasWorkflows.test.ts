@@ -460,4 +460,22 @@ describe('Cloudflare Free Tier SaaS submission & official fetching workflows', (
     expect(updateRes.status).toBe(200);
     expect(db.sql('SELECT status FROM user_feedback WHERE id=?', [submitBody.data.id])[0].status).toBe('resolved');
   });
+
+  it('enforces 8+ strong password policy (uppercase, lowercase, digit, special character)', async () => {
+    const weakPasswords = ['12345678', 'Abcdef12', 'abcdef1!', 'ABCDEF1!', 'Ab1!'];
+    for (const pw of weakPasswords) {
+      const r = await handleAccounts(
+        req('accounts/admin/users', 'POST', { email: 'weak@example.com', password: pw, role: 'admin' }, db.env.ADMIN_KEY),
+        db.env,
+        {},
+      );
+      expect(r.status).toBe(400);
+    }
+    const ok = await handleAccounts(
+      req('accounts/admin/users', 'POST', { email: 'strong@example.com', password: 'Abcd123!', role: 'admin' }, db.env.ADMIN_KEY),
+      db.env,
+      {},
+    );
+    expect(ok.status).toBe(200);
+  });
 });
