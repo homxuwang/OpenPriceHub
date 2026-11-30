@@ -259,95 +259,121 @@ export function parseCompareSlugs(
   return [...new Set(combined)];
 }
 
+export function confidenceRank(confidence: Tool['confidence']): number {
+  switch (confidence) {
+    case 'official':
+      return 0;
+    case 'verified':
+      return 1;
+    case 'promotional':
+    case 'regional':
+    case 'user-submitted':
+      return 2;
+    case 'outdated':
+      return 3;
+    case 'pending':
+      return 4;
+    default:
+      return 3;
+  }
+}
+
 export function unifiedTools(c: UnifiedCatalog): Tool[] {
   const channelById = new Map(c.channels.map((ch) => [ch.id, ch]));
   const modelById = new Map(c.models.map((m) => [m.id, m]));
 
-  return c.products.map((p) => {
-    const productOffers = c.offers.filter((o) => o.productId === p.id);
-    const offerIds = new Set(productOffers.map((o) => o.id));
-    const plans = c.plans.filter((x) => offerIds.has(x.offerId));
-    const current = plans.filter((x) => !x.stale);
+  return c.products
+    .map((p): Tool => {
+      const productOffers = c.offers.filter((o) => o.productId === p.id);
+      const offerIds = new Set(productOffers.map((o) => o.id));
+      const plans = c.plans.filter((x) => offerIds.has(x.offerId));
+      const current = plans.filter((x) => !x.stale);
 
-    const pickHeadlinePlan = (list: UnifiedPlan[]) =>
-      list.find((x) => x.billing !== 'free' && formatUnifiedPlanLabel(x) !== '—') ||
-      list.find((x) => formatUnifiedPlanLabel(x) !== '—') ||
-      list[0];
+      const pickHeadlinePlan = (list: UnifiedPlan[]) =>
+        list.find((x) => x.billing !== 'free' && formatUnifiedPlanLabel(x) !== '—') ||
+        list.find((x) => formatUnifiedPlanLabel(x) !== '—') ||
+        list[0];
 
-    const headlinePlan = pickHeadlinePlan(current) || pickHeadlinePlan(plans);
-    const label = headlinePlan ? formatUnifiedPlanLabel(headlinePlan) : '—';
+      const headlinePlan = pickHeadlinePlan(current) || pickHeadlinePlan(plans);
+      const label = headlinePlan ? formatUnifiedPlanLabel(headlinePlan) : '—';
 
-    const modelSource = current.length ? current : plans;
-    const pricingModels = [
-      ...new Set(
-        modelSource.flatMap((plan) =>
-          plan.pricingModels.map((m) =>
-            m === 'monthly' || m === 'annual'
-              ? 'subscription'
-              : m === 'credit-based'
-                ? 'credit'
-                : m === 'free'
-                  ? 'free'
-                  : 'usage',
+      const modelSource = current.length ? current : plans;
+      const pricingModels = [
+        ...new Set(
+          modelSource.flatMap((plan) =>
+            plan.pricingModels.map((m) =>
+              m === 'monthly' || m === 'annual'
+                ? 'subscription'
+                : m === 'credit-based'
+                  ? 'credit'
+                  : m === 'free'
+                    ? 'free'
+                    : 'usage',
+            ),
           ),
         ),
-      ),
-    ] as Tool['pricingModel'][];
+      ] as Tool['pricingModel'][];
 
-    const channels = productOffers.map((o) => channelById.get(o.channelId)?.name || '').filter(Boolean);
-    const officialChannel = productOffers.some((o) => channelById.get(o.channelId)?.relationship === 'official');
-    const channelCount = new Set(productOffers.map((o) => o.channelId)).size;
-    const searchTerms = [
-      ...p.modelIds.map((id) => modelById.get(id)?.name || '').filter(Boolean),
-      ...channels,
-    ];
+      const channels = productOffers.map((o) => channelById.get(o.channelId)?.name || '').filter(Boolean);
+      const officialChannel = productOffers.some((o) => channelById.get(o.channelId)?.relationship === 'official');
+      const channelCount = new Set(productOffers.map((o) => o.channelId)).size;
+      const searchTerms = [
+        ...p.modelIds.map((id) => modelById.get(id)?.name || '').filter(Boolean),
+        ...channels,
+      ];
 
-    const dateSource = current.length ? current : plans;
-    const lastUpdated =
-      dateSource
-        .map((x) => x.verifiedAt || '')
-        .filter(Boolean)
-        .sort()
-        .at(-1) || '';
+      const dateSource = current.length ? current : plans;
+      const lastUpdated =
+        dateSource
+          .map((x) => x.verifiedAt || '')
+          .filter(Boolean)
+          .sort()
+          .at(-1) || '';
 
-    const primaryPlan = headlinePlan || plans[0];
+      const primaryPlan = headlinePlan || plans[0];
 
-    return {
-      pricingModels,
-      searchTerms,
-      officialChannel,
-      channelCount,
-      id: p.id,
-      slug: p.slug,
-      name: p.name,
-      logoText: initialsForName(p.name),
-      toolCategory: p.category,
-      tagline: p.descriptionZh || p.description,
-      taglineEn: p.description,
-      url: p.website,
-      pricingModel: primaryPlan?.pricingModels.includes('credit-based')
-        ? 'credit'
-        : primaryPlan?.billing === 'monthly' || primaryPlan?.billing === 'annual'
-          ? 'subscription'
-          : primaryPlan?.billing === 'free'
-            ? 'free'
-            : 'usage',
-      fromPrice: null,
-      fromCurrency: headlinePlan?.currency || primaryPlan?.currency || 'USD',
-      priceDisplay: label,
-      live: true,
-      freePlan: current.some((x) => x.billing === 'free' && x.amount === '0'),
-      commercialUse: 'unclear',
-      watermark: 'unknown',
-      regions: [],
-      audiences: [],
-      tags: [],
-      bestFor: [],
-      notIdealFor: [],
-      confidence: current.length ? 'verified' : plans.length ? 'outdated' : 'pending',
-      lastUpdated,
-      plans: [],
-      popularity: 0,
-    };
-  });
+      return {
+        pricingModels,
+        searchTerms,
+        officialChannel,
+        channelCount,
+        id: p.id,
+        slug: p.slug,
+        name: p.name,
+        logoText: initialsForName(p.name),
+        toolCategory: p.category,
+        tagline: p.descriptionZh || p.description,
+        taglineEn: p.description,
+        url: p.website,
+        pricingModel: primaryPlan?.pricingModels.includes('credit-based')
+          ? 'credit'
+          : primaryPlan?.billing === 'monthly' || primaryPlan?.billing === 'annual'
+            ? 'subscription'
+            : primaryPlan?.billing === 'free'
+              ? 'free'
+              : 'usage',
+        fromPrice: null,
+        fromCurrency: headlinePlan?.currency || primaryPlan?.currency || 'USD',
+        priceDisplay: label,
+        live: true,
+        freePlan: current.some((x) => x.billing === 'free' && x.amount === '0'),
+        commercialUse: 'unclear',
+        watermark: 'unknown',
+        regions: [],
+        audiences: [],
+        tags: [],
+        bestFor: [],
+        notIdealFor: [],
+        confidence: current.length ? 'verified' : plans.length ? 'outdated' : 'pending',
+        lastUpdated,
+        plans: [],
+        popularity: 0,
+      };
+    })
+    .sort(
+      (a, b) =>
+        confidenceRank(a.confidence) - confidenceRank(b.confidence) ||
+        b.lastUpdated.localeCompare(a.lastUpdated) ||
+        a.name.localeCompare(b.name),
+    );
 }

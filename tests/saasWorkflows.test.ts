@@ -355,6 +355,15 @@ describe('Cloudflare Free Tier SaaS submission & official fetching workflows', (
       expect(tools.find((t) => t.slug === 'channel-luma-ai')?.priceDisplay).toBe('30 USD / monthly');
       expect(tools.find((t) => t.slug === 'channel-udio')?.priceDisplay).toBe('10 USD / monthly');
 
+      // Verified tools appear before outdated tools, and pending tools appear last.
+      const verifiedIdx = tools.findIndex((t) => t.confidence === 'verified');
+      const lastVerifiedIdx = tools.map((t) => t.confidence).lastIndexOf('verified');
+      const firstOutdatedIdx = tools.findIndex((t) => t.confidence === 'outdated');
+      const firstPendingIdx = tools.findIndex((t) => t.confidence === 'pending');
+      expect(verifiedIdx).toBe(0);
+      expect(lastVerifiedIdx).toBeLessThan(firstOutdatedIdx);
+      expect(firstOutdatedIdx).toBeLessThan(firstPendingIdx);
+
       const monitors = seededDb.sql('SELECT id, vendor_slug, enabled FROM source_monitors');
       expect(monitors.length).toBe(18);
       expect(monitors.every((m: any) => m.enabled === 1)).toBe(true);

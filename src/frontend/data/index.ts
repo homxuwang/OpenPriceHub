@@ -9,6 +9,7 @@ import { MOCK_PRICE_UPDATES } from '../mock/priceUpdates';
 import { MOCK_GUIDES } from '../mock/guides';
 import { MOCK_SPONSORED } from '../mock/sponsored';
 import { convert, type Currency } from '../context/CurrencyProvider';
+import { confidenceRank } from '../../shared/unifiedCatalog';
 
 interface Result<T> {
   data: T;
@@ -94,18 +95,18 @@ export function filterTools(tools: Tool[], f: ToolFilters): Tool[] {
 export function sortTools(tools: Tool[], key: SortKey, currency: Currency): Tool[] {
   const arr = [...tools];
   const price = (t: Tool) => (t.fromPrice == null ? Infinity : convert(t.fromPrice, t.fromCurrency, currency));
+  const byConfidence = (a: Tool, b: Tool) => confidenceRank(a.confidence) - confidenceRank(b.confidence);
   switch (key) {
     case 'popular':
-      return arr.sort((a, b) => b.popularity - a.popularity);
+      return arr.sort((a, b) => byConfidence(a, b) || b.popularity - a.popularity || a.name.localeCompare(b.name));
     case 'priceAsc':
-      return arr.sort((a, b) => price(a) - price(b));
+      return arr.sort((a, b) => byConfidence(a, b) || price(a) - price(b) || a.name.localeCompare(b.name));
     case 'updated':
-      return arr.sort((a, b) => b.lastUpdated.localeCompare(a.lastUpdated));
+      return arr.sort((a, b) => byConfidence(a, b) || b.lastUpdated.localeCompare(a.lastUpdated) || a.name.localeCompare(b.name));
     case 'free':
-      return arr.sort((a, b) => Number(b.freePlan) - Number(a.freePlan) || b.popularity - a.popularity);
+      return arr.sort((a, b) => byConfidence(a, b) || Number(b.freePlan) - Number(a.freePlan) || b.popularity - a.popularity || a.name.localeCompare(b.name));
     case 'recommended':
     default:
-      // 综合: 赞助不参与自然排序(赞助单独插入); 这里按人气 + 有免费轻微加权
-      return arr.sort((a, b) => b.popularity - a.popularity);
+      return arr.sort((a, b) => byConfidence(a, b) || b.popularity - a.popularity || b.lastUpdated.localeCompare(a.lastUpdated) || a.name.localeCompare(b.name));
   }
 }
