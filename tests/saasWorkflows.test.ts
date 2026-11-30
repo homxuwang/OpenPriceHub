@@ -332,7 +332,7 @@ describe('Cloudflare Free Tier SaaS submission & official fetching workflows', (
     );
   });
 
-  it('loads OpenAI API, Anthropic Claude, and Seedance 2.0 official vendor seed with exact prices', async () => {
+  it('loads all 13 official vendor seeds (23 total products) with exact prices', async () => {
     const { loadUnified } = await import('../src/worker/routes/unified');
     const { unifiedTools } = await import('../src/shared/unifiedCatalog');
     const seededDb = database({ includeOfficialVendorSeed: true });
@@ -340,10 +340,20 @@ describe('Cloudflare Free Tier SaaS submission & official fetching workflows', (
       expect(seededDb.sql('PRAGMA foreign_key_check')).toEqual([]);
       const unified = await loadUnified(seededDb.env);
       const tools = unifiedTools(unified);
-      expect(tools.length).toBe(13);
+      expect(tools.length).toBe(23);
       expect(tools.find((t) => t.slug === 'channel-openai-api')?.priceDisplay).toBe('2.5 USD / 1M tokens');
       expect(tools.find((t) => t.slug === 'channel-anthropic-claude')?.priceDisplay).toBe('3 USD / 1M tokens');
       expect(tools.find((t) => t.slug === 'channel-seedance-volcengine')?.priceDisplay).toBe('46 CNY / 1M tokens');
+      expect(tools.find((t) => t.slug === 'channel-google-gemini-api')?.priceDisplay).toBe('0.75 USD / 1M tokens');
+      expect(tools.find((t) => t.slug === 'channel-deepseek-api')?.priceDisplay).toBe('0.15 USD / 1M tokens');
+      expect(tools.find((t) => t.slug === 'channel-xai-grok-api')?.priceDisplay).toBe('2 USD / 1M tokens');
+      expect(tools.find((t) => t.slug === 'channel-mistral-api')?.priceDisplay).toBe('0.5 USD / 1M tokens');
+      expect(tools.find((t) => t.slug === 'channel-qwen-dashscope')?.priceDisplay).toBe('0.4 USD / 1M tokens');
+      expect(tools.find((t) => t.slug === 'channel-bfl-flux-api')?.priceDisplay).toBe('0.048 USD / image');
+      expect(tools.find((t) => t.slug === 'channel-ideogram')?.priceDisplay).toBe('20 USD / monthly');
+      expect(tools.find((t) => t.slug === 'channel-minimax-hailuo')?.priceDisplay).toBe('0.08 USD / sec');
+      expect(tools.find((t) => t.slug === 'channel-luma-ai')?.priceDisplay).toBe('30 USD / monthly');
+      expect(tools.find((t) => t.slug === 'channel-udio')?.priceDisplay).toBe('10 USD / monthly');
     } finally {
       seededDb.close();
     }

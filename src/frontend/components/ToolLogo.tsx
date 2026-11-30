@@ -7,6 +7,15 @@ import { SCENE_BG_SOFT, SCENE_TEXT } from '../lib/scene';
 type BrandKey =
   | 'openai'
   | 'anthropic'
+  | 'deepseek'
+  | 'xai'
+  | 'mistral'
+  | 'qwen'
+  | 'bfl'
+  | 'ideogram'
+  | 'minimax'
+  | 'luma'
+  | 'udio'
   | 'midjourney'
   | 'replicate'
   | 'runway'
@@ -22,6 +31,15 @@ function detectBrand(slug?: string, name?: string, url?: string): BrandKey | nul
   const hay = `${slug || ''} ${name || ''} ${url || ''}`.toLowerCase();
   if (hay.includes('openai') || hay.includes('chatgpt') || hay.includes('gpt-4') || hay.includes('gpt-5')) return 'openai';
   if (hay.includes('anthropic') || hay.includes('claude')) return 'anthropic';
+  if (hay.includes('deepseek')) return 'deepseek';
+  if (hay.includes('xai') || hay.includes('grok') || hay.includes('x.ai')) return 'xai';
+  if (hay.includes('mistral')) return 'mistral';
+  if (hay.includes('qwen') || hay.includes('aliyun') || hay.includes('alibabacloud') || hay.includes('dashscope')) return 'qwen';
+  if (hay.includes('bfl') || hay.includes('black forest labs') && !hay.includes('replicate')) return 'bfl';
+  if (hay.includes('ideogram')) return 'ideogram';
+  if (hay.includes('minimax') || hay.includes('hailuo')) return 'minimax';
+  if (hay.includes('luma')) return 'luma';
+  if (hay.includes('udio')) return 'udio';
   if (hay.includes('midjourney')) return 'midjourney';
   if (hay.includes('replicate') || hay.includes('flux')) return 'replicate';
   if (hay.includes('runway')) return 'runway';
@@ -51,6 +69,92 @@ function BrandSvg({ brand }: { brand: BrandKey }) {
         <span className="inline-flex h-full w-full items-center justify-center rounded-lg bg-[#D97757] text-white">
           <svg viewBox="0 0 24 24" className="h-[60%] w-[60%]" fill="currentColor" aria-hidden>
             <path d="M14.6 5h2.7L22 19h-2.8l-1-3h-4.7l-1 3H9.7L14.6 5Zm1.3 3.7L14.3 13.6h3.2l-1.6-4.9ZM7.4 5h2.8L5.3 19H2.5L7.4 5Z" />
+          </svg>
+        </span>
+      );
+    case 'deepseek':
+      return (
+        <span className="inline-flex h-full w-full items-center justify-center rounded-lg bg-[#4D6BFE] text-white">
+          <svg viewBox="0 0 24 24" className="h-[64%] w-[64%]" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <path d="M4.5 14.5c2 3.5 7 4.5 11 2.2 2.4-1.4 3.8-4.2 3.8-6.7-2.2.8-4 .3-5.2-1.5-1.5 1.8-3.8 2.2-6 1.2-2.2 1-3.6 2.6-3.6 4.8Z" />
+            <circle cx="14.5" cy="11.5" r="1" fill="currentColor" stroke="none" />
+          </svg>
+        </span>
+      );
+    case 'xai':
+      return (
+        <span className="inline-flex h-full w-full items-center justify-center rounded-lg bg-[#09090B] text-white">
+          <svg viewBox="0 0 24 24" className="h-[58%] w-[58%]" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden>
+            <path d="M5 19L19 5" />
+            <path d="M6 5l6 6.5M18 19l-5.5-6" />
+          </svg>
+        </span>
+      );
+    case 'mistral':
+      return (
+        <span className="inline-flex h-full w-full items-center justify-center rounded-lg bg-[#FF7000] text-white">
+          <svg viewBox="0 0 24 24" className="h-[58%] w-[58%]" fill="currentColor" aria-hidden>
+            <rect x="3.5" y="5" width="3.4" height="3.4" />
+            <rect x="17.1" y="5" width="3.4" height="3.4" />
+            <rect x="3.5" y="8.6" width="6.8" height="3.4" />
+            <rect x="13.7" y="8.6" width="6.8" height="3.4" />
+            <rect x="3.5" y="12.2" width="17" height="3.4" />
+            <rect x="3.5" y="15.8" width="3.4" height="3.4" />
+            <rect x="10.3" y="15.8" width="3.4" height="3.4" />
+            <rect x="17.1" y="15.8" width="3.4" height="3.4" />
+          </svg>
+        </span>
+      );
+    case 'qwen':
+      return (
+        <span className="inline-flex h-full w-full items-center justify-center rounded-lg bg-gradient-to-br from-[#615CED] to-[#4F46E5] text-white">
+          <svg viewBox="0 0 24 24" className="h-[62%] w-[62%]" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <polygon points="12,3.5 19,7.5 19,15.5 12,19.5 5,15.5 5,7.5" />
+            <path d="M12 12l5 5" />
+          </svg>
+        </span>
+      );
+    case 'bfl':
+      return (
+        <span className="inline-flex h-full w-full items-center justify-center rounded-lg bg-[#18181B] text-white">
+          <svg viewBox="0 0 24 24" className="h-[60%] w-[60%]" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <path d="M12 4L5 19h14L12 4Z" />
+            <path d="M8.5 14h7" />
+          </svg>
+        </span>
+      );
+    case 'ideogram':
+      return (
+        <span className="inline-flex h-full w-full items-center justify-center rounded-lg bg-[#111827] text-white">
+          <svg viewBox="0 0 24 24" className="h-[60%] w-[60%]" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" aria-hidden>
+            <circle cx="8" cy="7" r="1.4" fill="currentColor" stroke="none" />
+            <path d="M8 10.5V18" />
+            <circle cx="15.5" cy="14" r="4" />
+          </svg>
+        </span>
+      );
+    case 'minimax':
+      return (
+        <span className="inline-flex h-full w-full items-center justify-center rounded-lg bg-gradient-to-br from-[#EC4899] to-[#F97316] text-white">
+          <svg viewBox="0 0 24 24" className="h-[62%] w-[62%]" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <path d="M4 17V7l4.5 5L12 8l3.5 4L20 7v10" />
+          </svg>
+        </span>
+      );
+    case 'luma':
+      return (
+        <span className="inline-flex h-full w-full items-center justify-center rounded-lg bg-gradient-to-br from-[#0EA5E9] to-[#6366F1] text-white">
+          <svg viewBox="0 0 24 24" className="h-[62%] w-[62%]" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinejoin="round" aria-hidden>
+            <polygon points="12,3.5 19.5,12 12,20.5 4.5,12" />
+            <polygon points="12,8 15.5,12 12,16 8.5,12" fill="currentColor" />
+          </svg>
+        </span>
+      );
+    case 'udio':
+      return (
+        <span className="inline-flex h-full w-full items-center justify-center rounded-lg bg-gradient-to-br from-[#E11D48] to-[#9333EA] text-white">
+          <svg viewBox="0 0 24 24" className="h-[60%] w-[60%]" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden>
+            <path d="M7 6v7a5 5 0 0 0 10 0V6" />
           </svg>
         </span>
       );

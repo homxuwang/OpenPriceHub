@@ -66,7 +66,7 @@ export function childEnv(kind,settings,runtime,parent=process.env){
  if(kind==='build'||kind==='check')Object.assign(env,{VITE_SITE_URL:settings.config.siteUrl,OPH_BUILD_ENV_DIR:join(runtime,'empty-env'),OPH_DEPLOY_BUILD:'1'});
  return env;
 }
-const SEEDS=new Set(['0002_seed.sql','0004_verified_catalog_seed.sql','0009_official_vendor_seed.sql']);
+const SEEDS=new Set(['0002_seed.sql','0004_verified_catalog_seed.sql','0009_official_vendor_seed.sql','0010_expanded_official_vendors_seed.sql']);
 export function migrationFiles(includeSeeds=false,root=ROOT){
  return readdirSync(join(root,'migrations')).filter(f=>/^\d+_[\w-]+\.sql$/.test(f)&&(includeSeeds||!SEEDS.has(f))).sort();
 }
