@@ -134,7 +134,7 @@ export default function Account() {
             <input
               className="input"
               type="password"
-              minLength={12}
+              minLength={8}
               maxLength={128}
               autoComplete="current-password"
               required
@@ -291,7 +291,7 @@ export default function Account() {
                 <input
                   className="input"
                   type="password"
-                  minLength={12}
+                  minLength={8}
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
                 />
