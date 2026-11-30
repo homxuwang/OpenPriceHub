@@ -23,11 +23,15 @@ function argumentsFor(argv){
 }
 function jsonResults(output){
  const parse=text=>{const all=JSON.parse(text);if(!Array.isArray(all)||all.some(x=>x.success===false)||!Array.isArray(all[0]?.results))throw new Error();return all[0].results;};
- try{return parse(output);}catch{
-  const start=output.indexOf('['),end=output.lastIndexOf(']');
-  if(start>=0&&end>start){try{return parse(output.slice(start,end+1));}catch{}}
-  throw new Error('D1 verification returned an unsupported response; migration/deployment stopped.');
+ try{return parse(output);}catch{}
+ const end=output.lastIndexOf(']');
+ if(end>0){
+  for(const match of output.matchAll(/(?:^|\r?\n)\s*\[/g)){
+   const start=output.indexOf('[',match.index);
+   if(start>=0&&start<end){try{return parse(output.slice(start,end+1));}catch{}}
+  }
  }
+ throw new Error('D1 verification returned an unsupported response; migration/deployment stopped.');
 }
 const tableQuery="SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name NOT LIKE 'd1_%' ORDER BY name";
 export async function main(argv=process.argv.slice(2)){
@@ -67,7 +71,7 @@ export async function main(argv=process.argv.slice(2)){
   return stdout;
  };
  const wr=(args,extra)=>run('wrangler',[wranglerPath,...args,'--config',wranglerConfig],extra);
- const sql=query=>jsonResults(wr(['d1','execute','DB','--remote','--command',query,'--json'],{quiet:true}));
+ const sql=query=>jsonResults(wr(['d1','execute','DB','--remote','--yes','--command',query,'--json'],{quiet:true}));
  const counts=()=>{
   const tables=sql(tableQuery).map(r=>r.name);
   if(tables.some(t=>!/^\w+$/.test(t)))throw new Error('Unsupported table name in D1; manual schema review required.');
@@ -98,7 +102,7 @@ export async function main(argv=process.argv.slice(2)){
   const legacy=['platforms','plans','models','rules','submissions'];
   const present=legacy.filter(t=>t in before);
   if(present.length>0&&present.length<legacy.length)throw new Error('Partial legacy schema detected. Backup exists; review schema before migration.');
-  wr(['d1','execute','DB','--remote','--file',join(ROOT,'migrations/bootstrap/adopt_legacy.sql')]);
+  wr(['d1','execute','DB','--remote','--yes','--file',join(ROOT,'migrations/bootstrap/adopt_legacy.sql')]);
   wr(['d1','migrations','apply','DB','--remote']);
   if(sql('PRAGMA foreign_key_check').length)throw new Error('Foreign-key validation failed after migration.');
   const integrity=sql('PRAGMA quick_check');
