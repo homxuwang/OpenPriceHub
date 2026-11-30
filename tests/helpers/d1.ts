@@ -28,23 +28,27 @@ function getNodeSqlite(): SqliteModule | null {
   return cachedNodeSqlite;
 }
 
-const migrationSqlList = (() => {
+const OPTIONAL_SEEDS = new Set(['0009_official_vendor_seed.sql']);
+
+const migrationFiles = (() => {
   const dir = join(process.cwd(), 'migrations');
   return readdirSync(dir)
     .filter((f) => f.endsWith('.sql'))
     .sort()
-    .map((f) => readFileSync(join(dir, f), 'utf8'));
+    .map((name) => ({ name, sql: readFileSync(join(dir, name), 'utf8') }));
 })();
 
 const RETURNS_ROWS = /^\s*(SELECT|PRAGMA|WITH)\b|\bRETURNING\b/i;
 
-export function database() {
+export function database(options?: { includeOfficialVendorSeed?: boolean }) {
+  const includeOptional = options?.includeOfficialVendorSeed === true;
+  const activeMigrations = migrationFiles.filter((m) => includeOptional || !OPTIONAL_SEEDS.has(m.name));
   const sqlite = getNodeSqlite();
   if (sqlite) {
     const conn = new sqlite.DatabaseSync(':memory:');
     conn.exec('PRAGMA foreign_keys = ON');
-    for (const sql of migrationSqlList) {
-      conn.exec(sql);
+    for (const m of activeMigrations) {
+      conn.exec(m.sql);
     }
 
     const executeBatch = (statements: { sql: string; values: unknown[] }[]) => {

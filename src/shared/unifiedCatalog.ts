@@ -2,6 +2,7 @@ import { emptyWebsitePlan, type WebsitePlan } from './websiteSubmission';
 import type { Tool } from './types';
 import type { Catalog } from './catalog/types';
 import { decimalNumber } from './creditPurchase';
+import { OFFICIAL_VENDOR_SEEDS } from './officialVendors';
 
 export interface UnifiedProduct {
   id: string;
@@ -47,6 +48,51 @@ const STATIC_UNIT_MAP: Record<string, string> = {
   generation: 'per_generation',
   credit: 'per_credit',
 };
+
+const SHORT_UNIT_LABEL: Record<string, string> = {
+  per_image: 'image',
+  per_second: 'sec',
+  per_video: 'video',
+  per_character: 'char',
+  per_minute: 'min',
+  per_song: 'song',
+  per_generation: 'gen',
+  per_credit: 'credit',
+  per_million_tokens: '1M tokens',
+  per_1k_tokens: '1K tokens',
+  per_request: 'req',
+};
+
+export function formatUnifiedPlanLabel(plan: UnifiedPlan): string {
+  const firstRateComponent = plan.components.find((x) => x.rate !== null);
+  const formatComponent = (c: { rate: string | null; unit: string }) => {
+    const unit = SHORT_UNIT_LABEL[c.unit] || c.unit.replace(/^per_/, '').replace(/_/g, ' ');
+    return `${c.rate} ${plan.currency} / ${unit}`;
+  };
+
+  if (plan.billing === 'usage') {
+    if (firstRateComponent) return formatComponent(firstRateComponent);
+    if (plan.amount !== null && plan.amount !== '0') return `${plan.amount} ${plan.currency} / usage`;
+    return '—';
+  }
+  if (plan.amount !== null) {
+    return `${plan.amount} ${plan.currency} / ${plan.billing}`;
+  }
+  if (firstRateComponent) {
+    return formatComponent(firstRateComponent);
+  }
+  return '—';
+}
+
+function initialsForName(name: string): string {
+  const words = name
+    .replace(/\([^)]*\)/g, ' ')
+    .trim()
+    .split(/[\s/.-]+/)
+    .filter(Boolean);
+  if (words.length >= 2) return (words[0][0] + words[1][0]).toUpperCase();
+  return name.replace(/\s+/g, '').slice(0, 2).toUpperCase() || 'AI';
+}
 
 export function unifiedFromCatalog(c: Catalog): UnifiedCatalog {
   const result: UnifiedCatalog = {
@@ -129,6 +175,43 @@ export function unifiedFromCatalog(c: Catalog): UnifiedCatalog {
     result.offers.push({ id: offerId, productId: id, channelId, modelId: null, planIds });
   }
 
+  for (const seed of OFFICIAL_VENDOR_SEEDS) {
+    const productId = 'listing:' + seed.id;
+    const channelId = 'channel:' + seed.channelId;
+    const offerId = 'listing-offer:' + seed.id;
+    result.products.push({
+      id: productId,
+      slug: 'channel-' + seed.id,
+      name: seed.draft.name,
+      category: seed.draft.category,
+      website: seed.draft.website,
+      description: seed.draft.description,
+      descriptionZh: seed.descriptionZh,
+      providerId: null,
+      modelIds: [],
+    });
+    result.channels.push({
+      id: channelId,
+      name: seed.draft.name,
+      website: seed.draft.website,
+      relationship: seed.draft.relationship,
+    });
+    const planIds: string[] = [];
+    seed.draft.plans.forEach((plan, i) => {
+      const planId = `listing-plan:${seed.versionId}:${i}`;
+      planIds.push(planId);
+      result.plans.push({
+        ...plan,
+        id: planId,
+        offerId,
+        verifiedAt: seed.verifiedAt,
+        stale: false,
+        precision: 'decimal-text',
+      });
+    });
+    result.offers.push({ id: offerId, productId, channelId, modelId: null, planIds });
+  }
+
   return result;
 }
 
@@ -185,16 +268,14 @@ export function unifiedTools(c: UnifiedCatalog): Tool[] {
     const offerIds = new Set(productOffers.map((o) => o.id));
     const plans = c.plans.filter((x) => offerIds.has(x.offerId));
     const current = plans.filter((x) => !x.stale);
-    const first = current[0];
-    const firstRateComponent = first?.components.find((x) => x.rate !== null);
 
-    const label = first
-      ? first.amount !== null
-        ? `${first.amount} ${first.currency} / ${first.billing}`
-        : firstRateComponent
-          ? `${firstRateComponent.rate} ${first.currency} / ${firstRateComponent.unit}`
-          : '—'
-      : '—';
+    const pickHeadlinePlan = (list: UnifiedPlan[]) =>
+      list.find((x) => x.billing !== 'free' && formatUnifiedPlanLabel(x) !== '—') ||
+      list.find((x) => formatUnifiedPlanLabel(x) !== '—') ||
+      list[0];
+
+    const headlinePlan = pickHeadlinePlan(current) || pickHeadlinePlan(plans);
+    const label = headlinePlan ? formatUnifiedPlanLabel(headlinePlan) : '—';
 
     const modelSource = current.length ? current : plans;
     const pricingModels = [
@@ -229,7 +310,7 @@ export function unifiedTools(c: UnifiedCatalog): Tool[] {
         .sort()
         .at(-1) || '';
 
-    const primaryPlan = first || plans[0];
+    const primaryPlan = headlinePlan || plans[0];
 
     return {
       pricingModels,
@@ -239,6 +320,7 @@ export function unifiedTools(c: UnifiedCatalog): Tool[] {
       id: p.id,
       slug: p.slug,
       name: p.name,
+      logoText: initialsForName(p.name),
       toolCategory: p.category,
       tagline: p.descriptionZh || p.description,
       taglineEn: p.description,
@@ -251,7 +333,7 @@ export function unifiedTools(c: UnifiedCatalog): Tool[] {
             ? 'free'
             : 'usage',
       fromPrice: null,
-      fromCurrency: first?.currency || primaryPlan?.currency || 'USD',
+      fromCurrency: headlinePlan?.currency || primaryPlan?.currency || 'USD',
       priceDisplay: label,
       live: true,
       freePlan: current.some((x) => x.billing === 'free' && x.amount === '0'),

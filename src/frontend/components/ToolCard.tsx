@@ -37,7 +37,7 @@ export function ToolCard({ tool, preview = false }: { tool: Tool; preview?: bool
     <div className="card card-hover flex h-full flex-col p-5">
       {/* 头部: logo + 名称 + 对比按钮 */}
       <div className="flex items-start gap-3">
-        <ToolLogo text={tool.logoText} category={tool.toolCategory} />
+        <ToolLogo text={tool.logoText} slug={tool.slug} name={tool.name} url={tool.url} category={tool.toolCategory} />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
             <Link

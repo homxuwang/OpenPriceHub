@@ -123,8 +123,13 @@ export async function main(argv=process.argv.slice(2)){
    wr(['secret','bulk'],{input:JSON.stringify(appSecrets),quiet:true});
    wr(['deploy','--keep-vars']);
    for(const path of ['/zh','/api/websites','/api/models']){
-    const res=await fetch(config.siteUrl+path,{redirect:'manual',signal:AbortSignal.timeout(20000)});
-    if(!res.ok)throw new Error('Deployment uploaded, but HTTP verification failed. Review the configured site URL and deployment state.');
+    let res;
+    for(let attempt=1;attempt<=3;attempt++){
+     res=await fetch(config.siteUrl+path,{redirect:'manual',signal:AbortSignal.timeout(20000)});
+     if(res.ok)break;
+     if(attempt<3)await new Promise(r=>setTimeout(r,3000));
+    }
+    if(!res||!res.ok)throw new Error('Deployment uploaded, but HTTP verification failed. Review the configured site URL and deployment state.');
     if(path.startsWith('/api/')){let data;try{data=await res.json();}catch{throw new Error('Deployment API did not return JSON.');}if(data.success!==true)throw new Error('Deployment API verification failed.');}
    }
    console.log(`Deployment verified: ${config.siteUrl}/zh; administrator: ${config.siteUrl}/zh/admin`);

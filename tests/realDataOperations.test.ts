@@ -204,6 +204,8 @@ it('unifies compare slugs from ?products, ?tools, :pair, and CompareContext and 
  const unified=await loadUnified(db.env);
  const tools=unifiedTools(unified);
  expect(tools.some(t=>t.officialChannel)).toBe(true);
- expect(tools.every(t=>t.priceDisplay==='—')).toBe(true);
+ expect(tools.find(t=>t.slug==='midjourney')?.priceDisplay).toBe('10 USD / monthly');
+ expect(tools.find(t=>t.slug==='flux-schnell')?.priceDisplay).toBe('0.003 USD / image');
+ expect(tools.find(t=>t.slug==='kling-ai')?.priceDisplay).toBe('—');
  expect(tools.some(t=>t.lastUpdated.length>0)).toBe(true);
 });

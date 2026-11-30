@@ -331,4 +331,21 @@ describe('Cloudflare Free Tier SaaS submission & official fetching workflows', (
       ]),
     );
   });
+
+  it('loads OpenAI API, Anthropic Claude, and Seedance 2.0 official vendor seed with exact prices', async () => {
+    const { loadUnified } = await import('../src/worker/routes/unified');
+    const { unifiedTools } = await import('../src/shared/unifiedCatalog');
+    const seededDb = database({ includeOfficialVendorSeed: true });
+    try {
+      expect(seededDb.sql('PRAGMA foreign_key_check')).toEqual([]);
+      const unified = await loadUnified(seededDb.env);
+      const tools = unifiedTools(unified);
+      expect(tools.length).toBe(13);
+      expect(tools.find((t) => t.slug === 'channel-openai-api')?.priceDisplay).toBe('2.5 USD / 1M tokens');
+      expect(tools.find((t) => t.slug === 'channel-anthropic-claude')?.priceDisplay).toBe('3 USD / 1M tokens');
+      expect(tools.find((t) => t.slug === 'channel-seedance-volcengine')?.priceDisplay).toBe('46 CNY / 1M tokens');
+    } finally {
+      seededDb.close();
+    }
+  });
 });

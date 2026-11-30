@@ -3,8 +3,9 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useUnified, CatalogStatus } from '../data/UnifiedProvider';
 import { useLocale, useLocalePath } from '../i18n';
 import { useCompare } from '../context/CompareContext';
-import { parseCompareSlugs, type UnifiedCatalog, type UnifiedPlan, type UnifiedProduct } from '../../shared/unifiedCatalog';
+import { formatUnifiedPlanLabel, parseCompareSlugs, type UnifiedCatalog, type UnifiedPlan, type UnifiedProduct } from '../../shared/unifiedCatalog';
 import { UNIT_LABELS, type ManualUnit } from '../../shared/manualUnits';
+import { ToolLogo } from '../components/ToolLogo';
 
 type ViewMode = 'detail' | 'compare' | 'alternatives' | 'alternatives-index';
 
@@ -27,6 +28,8 @@ function categoryLabel(category: UnifiedProduct['category'], zh: boolean): strin
 }
 
 function formatPlanHeadline(plan: UnifiedPlan, zh: boolean): string {
+  const label = formatUnifiedPlanLabel(plan);
+  if (label !== '—') return label;
   const amount = plan.amount ?? (zh ? '未知' : 'Unknown');
   return `${amount} ${plan.currency} / ${plan.billing}`;
 }
@@ -111,19 +114,22 @@ export default function PublishedProducts({ mode }: { mode: ViewMode }) {
     return (
       <article className="card space-y-4 p-5" key={p.id}>
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0 flex-1 space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded bg-surface-2 px-2 py-0.5 text-xs font-medium text-ink-2">
-                {categoryLabel(p.category, zh)}
-              </span>
-              {options?.badge && (
-                <span className="rounded bg-primary-50 px-2 py-0.5 text-xs font-medium text-primary-700">
-                  {options.badge}
+          <div className="flex min-w-0 flex-1 items-start gap-3.5">
+            <ToolLogo slug={p.slug} name={p.name} url={p.website} category={p.category} size="lg" />
+            <div className="min-w-0 flex-1 space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="rounded bg-surface-2 px-2 py-0.5 text-xs font-medium text-ink-2">
+                  {categoryLabel(p.category, zh)}
                 </span>
-              )}
+                {options?.badge && (
+                  <span className="rounded bg-primary-50 px-2 py-0.5 text-xs font-medium text-primary-700">
+                    {options.badge}
+                  </span>
+                )}
+              </div>
+              <h2 className="font-display text-xl font-semibold text-ink">{p.name}</h2>
+              <p className="text-sm text-ink-2">{zh ? p.descriptionZh || p.description : p.description}</p>
             </div>
-            <h2 className="font-display text-xl font-semibold text-ink">{p.name}</h2>
-            <p className="text-sm text-ink-2">{zh ? p.descriptionZh || p.description : p.description}</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -343,12 +349,15 @@ export default function PublishedProducts({ mode }: { mode: ViewMode }) {
           {grouped.map(({ orig, alts }) => (
             <section key={orig.id} className="card p-5 space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <h2 className="font-display text-lg font-bold text-ink">
-                  <Link to={lp('/alternatives/' + orig.slug)} className="hover:text-primary">
-                    {t(`${orig.name} 的替代方案`, `Alternatives to ${orig.name}`)}
-                  </Link>
-                </h2>
-                <span className="rounded bg-surface-2 px-2 py-0.5 text-xs text-ink-2">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <ToolLogo slug={orig.slug} name={orig.name} url={orig.website} category={orig.category} size="sm" />
+                  <h2 className="font-display text-lg font-bold text-ink truncate">
+                    <Link to={lp('/alternatives/' + orig.slug)} className="hover:text-primary">
+                      {t(`${orig.name} 的替代方案`, `Alternatives to ${orig.name}`)}
+                    </Link>
+                  </h2>
+                </div>
+                <span className="rounded bg-surface-2 px-2 py-0.5 text-xs text-ink-2 shrink-0">
                   {categoryLabel(orig.category, zh)}
                 </span>
               </div>
@@ -356,8 +365,9 @@ export default function PublishedProducts({ mode }: { mode: ViewMode }) {
                 {alts.map((a) => (
                   <li key={a.target.id} className="rounded-lg border border-line p-3 text-sm">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <Link to={lp('/tools/' + a.target.slug)} className="font-semibold text-primary hover:underline">
-                        {a.target.name}
+                      <Link to={lp('/tools/' + a.target.slug)} className="flex items-center gap-2 font-semibold text-primary hover:underline">
+                        <ToolLogo slug={a.target.slug} name={a.target.name} url={a.target.website} category={a.target.category} size="sm" />
+                        <span>{a.target.name}</span>
                       </Link>
                       <Link to={lp(`/compare/${orig.slug}-vs-${a.target.slug}`)} className="text-xs font-medium text-ink-2 hover:text-primary">
                         {t('对比', 'Compare')} →

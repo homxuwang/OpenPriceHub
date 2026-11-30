@@ -133,7 +133,7 @@ function ToolTable({ tools }: { tools: Tool[] }) {
               <tr key={tool.id} className="border-b border-line-2 last:border-0 hover:bg-surface-2/50">
                 <td className="px-4 py-3">
                   <Link to={lp(`/tools/${tool.slug}`)} className="flex items-center gap-3">
-                    <ToolLogo text={tool.logoText} category={tool.toolCategory} size="sm" />
+                    <ToolLogo text={tool.logoText} slug={tool.slug} name={tool.name} url={tool.url} category={tool.toolCategory} size="sm" />
                     <span>
                       <span className="font-medium text-ink hover:text-primary">{tool.name}</span>
                       <span className="block max-w-xs truncate text-xs text-ink-2">
