@@ -22,7 +22,12 @@ function argumentsFor(argv){
  return {command,configPath,secretsPath,apply};
 }
 function jsonResults(output){
- try{const all=JSON.parse(output);if(!Array.isArray(all)||all.some(x=>x.success===false)||!Array.isArray(all[0]?.results))throw new Error();return all[0].results;}catch{throw new Error('D1 verification returned an unsupported response; migration/deployment stopped.');}
+ const parse=text=>{const all=JSON.parse(text);if(!Array.isArray(all)||all.some(x=>x.success===false)||!Array.isArray(all[0]?.results))throw new Error();return all[0].results;};
+ try{return parse(output);}catch{
+  const start=output.indexOf('['),end=output.lastIndexOf(']');
+  if(start>=0&&end>start){try{return parse(output.slice(start,end+1));}catch{}}
+  throw new Error('D1 verification returned an unsupported response; migration/deployment stopped.');
+ }
 }
 const tableQuery="SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name NOT LIKE 'd1_%' ORDER BY name";
 export async function main(argv=process.argv.slice(2)){
