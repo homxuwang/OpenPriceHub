@@ -1,0 +1,108 @@
+name: Cloudflare Manual Deploy
+
+# Triggered ONLY manually via workflow_dispatch (never on push or pull_request)
+# so external PRs and accidental pushes cannot access Cloudflare secrets.
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: 'Operation to run (plan = dry-run check only, deploy = full backup + migrate + deploy, backup = D1 backup only)'
+        required: true
+        default: 'plan'
+        type: choice
+        options:
+          - plan
+          - deploy
+          - backup
+      include_seed_data:
+        description: 'Import the 10 built-in verified catalog products into D1 (recommended on first deploy)'
+        required: false
+        default: true
+        type: boolean
+      worker_name:
+        description: 'Cloudflare Worker name (lowercase letters, digits, hyphens)'
+        required: false
+        default: 'openpricehub'
+        type: string
+      database_name:
+        description: 'Cloudflare D1 database name'
+        required: false
+        default: 'ai-price-compare'
+        type: string
+      custom_domain:
+        description: 'Optional custom domain (leave empty to use free *.workers.dev)'
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudflare-manual-deploy
+  cancel-in-progress: false
+
+jobs:
+  cloudflare:
+    runs-on: ubuntu-latest
+    environment: cloudflare-production
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Prepare ephemeral mode-600 secrets file
+        env:
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          CF_ADMIN_KEY: ${{ secrets.CF_ADMIN_KEY }}
+          CF_TURNSTILE_SECRET_KEY: ${{ secrets.CF_TURNSTILE_SECRET_KEY }}
+          CF_RESEND_API_KEY: ${{ secrets.CF_RESEND_API_KEY }}
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const token = process.env.CF_API_TOKEN || "";
+            const adminKey = process.env.CF_ADMIN_KEY || "";
+            if (!token || !adminKey) {
+              console.error("Missing required GitHub Secrets: CF_API_TOKEN and CF_ADMIN_KEY");
+              process.exit(1);
+            }
+            const secrets = { CLOUDFLARE_API_TOKEN: token, ADMIN_KEY: adminKey };
+            if (process.env.CF_TURNSTILE_SECRET_KEY) secrets.TURNSTILE_SECRET_KEY = process.env.CF_TURNSTILE_SECRET_KEY;
+            if (process.env.CF_RESEND_API_KEY) secrets.RESEND_API_KEY = process.env.CF_RESEND_API_KEY;
+            fs.mkdirSync("config", { recursive: true });
+            fs.writeFileSync("config/cloudflare.secrets.local.json", JSON.stringify(secrets, null, 2) + "\n", { mode: 0o600 });
+            fs.chmodSync("config/cloudflare.secrets.local.json", 0o600);
+          '
+
+      - name: Discover account and provision free D1 & KV resources
+        env:
+          CF_WORKER_NAME: ${{ inputs.worker_name }}
+          CF_DATABASE_NAME: ${{ inputs.database_name }}
+          CF_CUSTOM_DOMAIN: ${{ inputs.custom_domain }}
+          CF_INCLUDE_SEED_DATA: ${{ inputs.include_seed_data }}
+          CF_NOTIFY_FROM_EMAIL: ${{ vars.CF_NOTIFY_FROM_EMAIL }}
+        run: node scripts/cf-provision.mjs
+
+      - name: Validate configuration and print deployment plan
+        run: |
+          npm run cf:check
+          npm run cf:plan
+
+      - name: Execute Cloudflare backup or deployment
+        if: inputs.action == 'deploy' || inputs.action == 'backup'
+        run: |
+          if [ "${{ inputs.action }}" = "backup" ]; then
+            npm run cf:backup -- --apply
+          else
+            npm run cf:deploy -- --apply
+          fi
+
+      - name: Clean up ephemeral local credentials
+        if: always()
+        run: rm -rf config/*.local.json .cloudflare-local
