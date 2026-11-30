@@ -176,20 +176,25 @@ export function unifiedFromCatalog(c: Catalog): UnifiedCatalog {
   }
 
   for (const seed of OFFICIAL_VENDOR_SEEDS) {
-    const productId = 'listing:' + seed.id;
+    const productId =
+      seed.productId && result.products.some((prod) => prod.id === 'catalog:' + seed.productId)
+        ? 'catalog:' + seed.productId
+        : 'listing:' + seed.id;
     const channelId = 'channel:' + seed.channelId;
     const offerId = 'listing-offer:' + seed.id;
-    result.products.push({
-      id: productId,
-      slug: 'channel-' + seed.id,
-      name: seed.draft.name,
-      category: seed.draft.category,
-      website: seed.draft.website,
-      description: seed.draft.description,
-      descriptionZh: seed.descriptionZh,
-      providerId: null,
-      modelIds: [],
-    });
+    if (!result.products.some((prod) => prod.id === productId)) {
+      result.products.push({
+        id: productId,
+        slug: 'channel-' + seed.id,
+        name: seed.draft.name,
+        category: seed.draft.category,
+        website: seed.draft.website,
+        description: seed.draft.description,
+        descriptionZh: seed.descriptionZh,
+        providerId: null,
+        modelIds: [],
+      });
+    }
     result.channels.push({
       id: channelId,
       name: seed.draft.name,

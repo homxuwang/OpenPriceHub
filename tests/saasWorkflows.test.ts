@@ -340,7 +340,7 @@ describe('Cloudflare Free Tier SaaS submission & official fetching workflows', (
       expect(seededDb.sql('PRAGMA foreign_key_check')).toEqual([]);
       const unified = await loadUnified(seededDb.env);
       const tools = unifiedTools(unified);
-      expect(tools.length).toBe(23);
+      expect(tools.length).toBe(25);
       expect(tools.find((t) => t.slug === 'channel-openai-api')?.priceDisplay).toBe('2.5 USD / 1M tokens');
       expect(tools.find((t) => t.slug === 'channel-anthropic-claude')?.priceDisplay).toBe('3 USD / 1M tokens');
       expect(tools.find((t) => t.slug === 'channel-seedance-volcengine')?.priceDisplay).toBe('46 CNY / 1M tokens');
@@ -354,18 +354,21 @@ describe('Cloudflare Free Tier SaaS submission & official fetching workflows', (
       expect(tools.find((t) => t.slug === 'channel-minimax-hailuo')?.priceDisplay).toBe('0.08 USD / sec');
       expect(tools.find((t) => t.slug === 'channel-luma-ai')?.priceDisplay).toBe('30 USD / monthly');
       expect(tools.find((t) => t.slug === 'channel-udio')?.priceDisplay).toBe('10 USD / monthly');
+      expect(tools.find((t) => t.slug === 'channel-jimeng-cn')?.priceDisplay).toBe('199 CNY / monthly');
+      expect(tools.find((t) => t.slug === 'channel-dreamina-global')?.priceDisplay).toBe('15 USD / monthly');
+      expect(tools.find((t) => t.slug === 'kling-ai')?.priceDisplay).toBe('66 CNY / monthly');
+      expect(tools.find((t) => t.slug === 'kling-ai')?.confidence).toBe('verified');
 
-      // Verified tools appear before outdated tools, and pending tools appear last.
+      // Verified tools appear before outdated tools, and no unverified/pending products remain.
       const verifiedIdx = tools.findIndex((t) => t.confidence === 'verified');
       const lastVerifiedIdx = tools.map((t) => t.confidence).lastIndexOf('verified');
       const firstOutdatedIdx = tools.findIndex((t) => t.confidence === 'outdated');
-      const firstPendingIdx = tools.findIndex((t) => t.confidence === 'pending');
       expect(verifiedIdx).toBe(0);
       expect(lastVerifiedIdx).toBeLessThan(firstOutdatedIdx);
-      expect(firstOutdatedIdx).toBeLessThan(firstPendingIdx);
+      expect(tools.some((t) => t.confidence === 'pending')).toBe(false);
 
       const monitors = seededDb.sql('SELECT id, vendor_slug, enabled FROM source_monitors');
-      expect(monitors.length).toBe(18);
+      expect(monitors.length).toBe(21);
       expect(monitors.every((m: any) => m.enabled === 1)).toBe(true);
 
       // Submit a price change candidate via the daily sync endpoint and verify diff + pending queue.
