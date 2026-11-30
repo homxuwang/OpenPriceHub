@@ -61,7 +61,7 @@ export function publicWrangler(config,runtime){
 export function childEnv(kind,settings,runtime,parent=process.env){
  const env={};
  for(const key of ['PATH','Path','HOME','USERPROFILE','SYSTEMROOT','SystemRoot','COMSPEC','PATHEXT','TEMP','TMP','TMPDIR','APPDATA','LOCALAPPDATA','LANG','LC_ALL'])if(parent[key]!==undefined)env[key]=parent[key];
- Object.assign(env,{CI:'true',NO_COLOR:'1',WRANGLER_SEND_METRICS:'false',WRANGLER_LOG:'error',WRANGLER_LOG_PATH:join(runtime,'logs'),CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV:'false'});
+ Object.assign(env,{CI:'true',NO_COLOR:'1',WRANGLER_SEND_METRICS:'false',WRANGLER_LOG:'log',WRANGLER_LOG_PATH:join(runtime,'logs'),CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV:'false'});
  if(kind==='wrangler')Object.assign(env,{CLOUDFLARE_ACCOUNT_ID:settings.config.accountId,CLOUDFLARE_API_TOKEN:settings.secrets.CLOUDFLARE_API_TOKEN});
  if(kind==='build'||kind==='check')Object.assign(env,{VITE_SITE_URL:settings.config.siteUrl,OPH_BUILD_ENV_DIR:join(runtime,'empty-env'),OPH_DEPLOY_BUILD:'1'});
  return env;
